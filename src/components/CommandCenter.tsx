@@ -2631,13 +2631,16 @@ export default function CommandCenter({
                   </th>
                   <th 
                     onClick={() => handleSort('status')}
-                    className="py-2 pr-3 pl-2 w-52 lg:w-72 min-w-[200px] lg:min-w-[275px] text-right text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 hover:text-foreground dark:hover:text-white hover:bg-slate-300/60 dark:hover:bg-muted/50 cursor-pointer select-none transition-colors lg:sticky lg:right-0 lg:z-30 bg-slate-200 dark:bg-[#0c1724] lg:shadow-[-3px_0_5px_-1px_rgba(0,0,0,0.12)]"
+                    className="py-2 pr-3 pl-2 w-52 lg:w-64 min-w-[180px] lg:min-w-[220px] text-right text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 hover:text-foreground dark:hover:text-white hover:bg-slate-300/60 dark:hover:bg-muted/50 cursor-pointer select-none transition-colors"
                     title="Ordenar por Estado"
                   >
                     <div className="flex items-center justify-end space-x-1">
                       <span>Estado</span>
                       {renderSortIcon('status')}
                     </div>
+                  </th>
+                  <th className="py-2 px-2.5 w-[124px] min-w-[124px] text-center text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 whitespace-nowrap lg:sticky lg:right-0 lg:z-30 bg-slate-200 dark:bg-[#0c1724] lg:shadow-[-3px_0_5px_-1px_rgba(0,0,0,0.12)]">
+                    Ações
                   </th>
                 </tr>
               </thead>
@@ -2678,38 +2681,16 @@ export default function CommandCenter({
                           className="w-3.5 h-3.5 rounded border border-slate-300 dark:border-slate-600 bg-card text-primary focus:ring-0 cursor-pointer accent-primary"
                         />
                       </td>
-                      <td className="py-2 px-2 font-mono text-[#0284c7] dark:text-sky-400 font-semibold text-xs tracking-wider">
-                        <div className="flex items-center justify-between space-x-1 group/nif">
+                      <td className="py-2 px-2 font-mono text-[#0284c7] dark:text-sky-400 font-semibold text-xs tracking-wider whitespace-nowrap">
+                        <div className="flex items-center space-x-1">
                           <span>{modoPrivacidade ? (nifReal ? '■■■■■■■■■' : '-') : (nifReal || '-')}</span>
-                          {nifReal && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                abrirBrowserSessao(nifReal, ent.nomecli);
-                              }}
-                              disabled={loginEmCurso === nifReal}
-                              className={`p-1 rounded transition-all cursor-pointer ${
-                                loginEmCurso === nifReal
-                                  ? 'opacity-100 bg-sky-500/25 text-[#0284c7] dark:text-sky-300'
-                                  : senhasInvalidas[nifReal]
-                                    ? 'opacity-90 hover:opacity-100 bg-destructive/15 text-destructive hover:bg-destructive/25'
-                                    : 'opacity-40 group-hover/nif:opacity-100 hover:opacity-100 hover:bg-sky-500/15 text-slate-500 dark:text-slate-400 hover:text-[#0284c7] dark:hover:text-sky-300'
-                              }`}
-                              title={
-                                senhasInvalidas[nifReal]
-                                  ? `Login Automático Protegido: Senha registada como recusada pela AT (${senhasInvalidas[nifReal]}). Altere a senha em tCredenciais.xml antes de tentar novamente.`
-                                  : getMotorSource() !== 'local'
-                                    ? `Abrir Portal e-Fatura num novo separador (${ent.nomecli || nifReal}) — login manual no navegador (o login automático com 2FA corre na Sincronização)`
-                                    : `Abrir e-Fatura no Navegador com Login Automático (${ent.nomecli || nifReal})`
-                              }
+                          {nifReal && senhasInvalidas[nifReal] && (
+                            <span
+                              title={`Senha recusada pela AT (${senhasInvalidas[nifReal]})`}
+                              className="text-rose-600 dark:text-rose-400"
                             >
-                              {loginEmCurso === nifReal ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500" />
-                              ) : (
-                                <Globe className="w-3.5 h-3.5" />
-                              )}
-                            </button>
+                              <Key className="w-3 h-3" />
+                            </span>
                           )}
                         </div>
                       </td>
@@ -2738,17 +2719,6 @@ export default function CommandCenter({
                               <span>SMS</span>
                             </span>
                           )}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              abrirModalLimpeza(ent, ano);
-                            }}
-                            className="opacity-0 group-hover/empresa:opacity-100 hover:opacity-100 p-1 rounded hover:bg-destructive/15 text-muted-foreground hover:text-destructive transition-all cursor-pointer shrink-0"
-                            title={`Limpar dados de ${ent.nomecli} (${ano} ou meses)...`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
                         </div>
                       </td>
                       
@@ -2886,13 +2856,7 @@ export default function CommandCenter({
                       })()}
 
                       {/* Coluna Estado (Alargada, com texto moldado sem truncagem, barra de progresso visível e botão parar) */}
-                      <td className={`py-1.5 px-2 text-right min-w-[200px] lg:min-w-[275px] w-52 lg:w-72 lg:sticky lg:right-0 lg:z-10 lg:shadow-[-3px_0_5px_-1px_rgba(0,0,0,0.08)] ${
-                        selectedIds.has(ent.id) 
-                          ? 'bg-sky-50 dark:bg-[#0c1b2c] !border-y !border-sky-300/50 dark:!border-sky-500/30' 
-                          : activeJobs[ent.id] 
-                            ? 'bg-sky-50/70 dark:bg-[#0f2030]' 
-                            : 'bg-card'
-                      }`}>
+                      <td className="py-1.5 px-2 text-right min-w-[180px] lg:min-w-[220px] w-52 lg:w-64">
                         {statusInfo.type === 'active' && (
                           <div className="flex flex-col space-y-1 w-full max-w-[270px] ml-auto text-left">
                             <div className="flex items-start justify-between text-[10px] font-mono leading-tight gap-1">
@@ -3167,12 +3131,98 @@ export default function CommandCenter({
                           </span>
                         )}
                       </td>
+                      <td
+                        onClick={(e) => e.stopPropagation()}
+                        className={`py-1.5 px-2 text-center whitespace-nowrap lg:sticky lg:right-0 lg:z-10 lg:shadow-[-3px_0_5px_-1px_rgba(0,0,0,0.08)] ${
+                          selectedIds.has(ent.id)
+                            ? 'bg-sky-50 dark:bg-[#0c1b2c] !border-y !border-sky-300/50 dark:!border-sky-500/30'
+                            : activeJobs[ent.id]
+                              ? 'bg-sky-50 dark:bg-[#0f2030]'
+                              : 'bg-card'
+                        }`}
+                      >
+                        <div className="inline-grid grid-cols-4 gap-1 items-center justify-items-center w-[108px]">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              iniciarExtracaoParaEntidade(ent);
+                            }}
+                            disabled={statusInfo.type === 'active'}
+                            title={`Extrair faturas desta empresa (${ent.nomecli || nifReal})`}
+                            className="w-6 h-6 inline-flex items-center justify-center rounded bg-[#0284c7] text-white hover:bg-[#0369a1] disabled:opacity-50 cursor-pointer"
+                          >
+                            {statusInfo.type === 'active' ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Play className="w-3 h-3 fill-current" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (nifReal) abrirBrowserSessao(nifReal, ent.nomecli);
+                            }}
+                            disabled={!nifReal || loginEmCurso === nifReal}
+                            title={
+                              nifReal && senhasInvalidas[nifReal]
+                                ? `Login Automático Protegido: Senha registada como recusada pela AT (${senhasInvalidas[nifReal]}).`
+                                : getMotorSource() !== 'local'
+                                  ? `Abrir Portal e-Fatura num novo separador (${ent.nomecli || nifReal})`
+                                  : `Abrir e-Fatura no Navegador com Login Automático (${ent.nomecli || nifReal})`
+                            }
+                            className={`w-6 h-6 inline-flex items-center justify-center rounded border disabled:opacity-50 cursor-pointer ${
+                              nifReal && senhasInvalidas[nifReal]
+                                ? 'bg-rose-50 dark:bg-[#240e14] border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
+                                : 'bg-slate-100 dark:bg-[#16273b] border-slate-300 dark:border-[#2a405a] text-slate-700 dark:text-slate-200 hover:border-[#0284c7]'
+                            }`}
+                          >
+                            {loginEmCurso === nifReal ? (
+                              <Loader2 className="w-3 h-3 animate-spin text-[#0284c7]" />
+                            ) : (
+                              <Globe className="w-3 h-3" />
+                            )}
+                          </button>
+                          {totalAno > 0 ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onNavegarParaDados?.(nifReal, ano, undefined, tipoOperacao);
+                                }}
+                                title={`Abrir faturas desta empresa no separador Dados (${ano})`}
+                                className="w-6 h-6 inline-flex items-center justify-center rounded bg-slate-100 dark:bg-[#16273b] border border-slate-300 dark:border-[#2a405a] text-[#0284c7] dark:text-sky-400 cursor-pointer"
+                              >
+                                <FolderOpen className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  abrirModalLimpeza(ent, ano);
+                                }}
+                                title={`Limpar dados de ${ent.nomecli} (${ano} ou meses)...`}
+                                className="w-6 h-6 inline-flex items-center justify-center rounded bg-rose-50 dark:bg-[#240e14] border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <span className="w-6 h-6 inline-block" aria-hidden="true" />
+                              <span className="w-6 h-6 inline-block" aria-hidden="true" />
+                            </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
                 {entidadesFiltradasEOrdenadas.length === 0 && (
                   <tr>
-                    <td colSpan={17} className="p-8 text-center text-muted-foreground font-mono text-sm">
+                    <td colSpan={18} className="p-8 text-center text-muted-foreground font-mono text-sm">
                       Nenhuma empresa encontrada para a seleção atual.
                     </td>
                   </tr>

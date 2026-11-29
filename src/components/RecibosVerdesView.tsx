@@ -1690,35 +1690,13 @@ export function RecibosVerdesView({
                           />
                         </td>
                         <td className="py-1.5 px-2 font-bold text-[#0284c7] dark:text-sky-400 whitespace-nowrap">
-                          <div className="flex items-center justify-between space-x-1 group/nif">
-                            <div className="flex items-center space-x-1">
-                              <span>{ofuscarNif(ent.nif)}</span>
-                              {senhaInvalida && (
-                                <span title="Senha recusada pela AT" className="text-rose-600 dark:text-rose-400">
-                                  <KeyRound className="w-3 h-3" />
-                                </span>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                abrirPortalBrowser(ent.nif, resolverNomeEntidade(ent.nif, ent.nomecli));
-                              }}
-                              disabled={loginEmCurso === ent.nif}
-                              title={`Abrir Portal das Finanças autenticado (${resolverNomeEntidade(ent.nif, ent.nomecli)})`}
-                              className={`p-1 rounded transition-all cursor-pointer ${
-                                loginEmCurso === ent.nif
-                                  ? 'opacity-100 bg-sky-100 dark:bg-[#14304d] text-[#0284c7] dark:text-sky-300'
-                                  : 'opacity-40 group-hover/nif:opacity-100 hover:opacity-100 hover:bg-sky-100 dark:hover:bg-[#14304d] text-slate-500 dark:text-slate-400 hover:text-[#0284c7] dark:hover:text-sky-300'
-                              }`}
-                            >
-                              {loginEmCurso === ent.nif ? (
-                                <Loader2 className="w-3 h-3 animate-spin text-[#0284c7]" />
-                              ) : (
-                                <Globe className="w-3 h-3" />
-                              )}
-                            </button>
+                          <div className="flex items-center space-x-1">
+                            <span>{ofuscarNif(ent.nif)}</span>
+                            {senhaInvalida && (
+                              <span title="Senha recusada pela AT" className="text-rose-600 dark:text-rose-400">
+                                <KeyRound className="w-3 h-3" />
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="py-1.5 px-2 min-w-[230px] max-w-[320px] align-top whitespace-normal">
@@ -1836,12 +1814,12 @@ export function RecibosVerdesView({
                           {dados?.total_base_ano ? `${formatarMoeda(dados.total_base_ano)} €` : '—'}
                         </td>
                         <td className="py-1.5 px-2 text-center whitespace-nowrap">
-                          <div className="flex items-center justify-center space-x-1">
+                          <div className="inline-grid grid-cols-4 gap-1 items-center justify-items-center w-[108px]">
                             <button
                               type="button"
                               onClick={() => iniciarExtracaoEntidade(ent)}
                               title="Extrair Recibos Verdes e Rendas desta empresa"
-                              className="p-1 rounded bg-[#0284c7] text-white hover:bg-[#0369a1] cursor-pointer"
+                              className="w-6 h-6 inline-flex items-center justify-center rounded bg-[#0284c7] text-white hover:bg-[#0369a1] cursor-pointer"
                             >
                               <Play className="w-3 h-3 fill-current" />
                             </button>
@@ -1850,7 +1828,7 @@ export function RecibosVerdesView({
                               onClick={() => abrirPortalBrowser(ent.nif, resolverNomeEntidade(ent.nif, ent.nomecli))}
                               disabled={loginEmCurso === ent.nif}
                               title="Abrir Portal das Finanças autenticado no navegador"
-                              className="p-1 rounded bg-slate-100 dark:bg-[#16273b] border border-slate-300 dark:border-[#2a405a] text-slate-700 dark:text-slate-200 hover:border-[#0284c7] disabled:opacity-50 cursor-pointer"
+                              className="w-6 h-6 inline-flex items-center justify-center rounded bg-slate-100 dark:bg-[#16273b] border border-slate-300 dark:border-[#2a405a] text-slate-700 dark:text-slate-200 hover:border-[#0284c7] disabled:opacity-50 cursor-pointer"
                             >
                               {loginEmCurso === ent.nif ? (
                                 <Loader2 className="w-3 h-3 animate-spin text-[#0284c7]" />
@@ -1858,13 +1836,13 @@ export function RecibosVerdesView({
                                 <Globe className="w-3 h-3" />
                               )}
                             </button>
-                            {dados?.caminho_xml && (
+                            {dados?.caminho_xml ? (
                               <>
                                 <button
                                   type="button"
                                   onClick={() => abrirNoExplorador(dados.caminho_xml)}
                                   title={`Abrir XML no Explorador do Windows: ${dados.caminho_xml}`}
-                                  className="p-1 rounded bg-slate-100 dark:bg-[#16273b] border border-slate-300 dark:border-[#2a405a] text-[#0284c7] dark:text-sky-400 cursor-pointer"
+                                  className="w-6 h-6 inline-flex items-center justify-center rounded bg-slate-100 dark:bg-[#16273b] border border-slate-300 dark:border-[#2a405a] text-[#0284c7] dark:text-sky-400 cursor-pointer"
                                 >
                                   <FolderOpen className="w-3 h-3" />
                                 </button>
@@ -1872,10 +1850,15 @@ export function RecibosVerdesView({
                                   type="button"
                                   onClick={() => limparDadosEntidade(ent.nif)}
                                   title="Limpar ficheiro XML desta entidade"
-                                  className="p-1 rounded bg-rose-50 dark:bg-[#240e14] border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
+                                  className="w-6 h-6 inline-flex items-center justify-center rounded bg-rose-50 dark:bg-[#240e14] border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
                                 >
                                   <Trash2 className="w-3 h-3" />
                                 </button>
+                              </>
+                            ) : (
+                              <>
+                                <span className="w-6 h-6 inline-block" aria-hidden="true" />
+                                <span className="w-6 h-6 inline-block" aria-hidden="true" />
                               </>
                             )}
                           </div>
