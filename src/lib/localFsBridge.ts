@@ -874,6 +874,48 @@ export function sincronizarSqlitesParaPastaLocal(nif?: string, pedirPermissao = 
   return run;
 }
 
+/**
+ * Descarrega os PDFs oficiais de Recibos Verdes e Rendas extraídos na Hetzner para uma empresa
+ * e grava-os fisicamente em Dados_evoGex\PDFs_Recibos\<rel_path> na pasta ligada do escritório.
+ */
+export async function sincronizarPdfsRecibosParaPastaLocal(nif: string, pedirPermissao = false): Promise<number> {
+  try {
+    if (!nif) return 0;
+    if (typeof window !== 'undefined' && (window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') {
+      return 0;
+    }
+    if (readSharedSandboxMeta()) return 0;
+    const rootHandle = await obterHandleEvogexAtivo(pedirPermissao);
+    if (!rootHandle) return 0;
+
+    if (!pedirPermissao && typeof rootHandle.queryPermission === 'function') {
+      const perm = await rootHandle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') return 0;
+    }
+
+    const res = await fetch(`/api/recibos-verdes/exportar-pdfs/${encodeURIComponent(nif)}`);
+    if (!res.ok) return 0;
+    const data = await res.json();
+    const ficheiros: Array<{ rel_path: string; base64: string }> = data.ficheiros || [];
+    if (ficheiros.length === 0) return 0;
+
+    const pdfsHandle = await rootHandle.getDirectoryHandle('PDFs_Recibos', { create: true });
+    let gravados = 0;
+    for (const f of ficheiros) {
+      const parts = f.rel_path.split('/').filter(Boolean);
+      const fname = parts.pop();
+      if (!fname) continue;
+      const bytes = base64ToUint8Array(f.base64);
+      await escreverFicheiroNoHandle(pdfsHandle, parts, fname, bytes);
+      gravados++;
+    }
+    return gravados;
+  } catch (err) {
+    console.warn('[LOCAL FS] Aviso ao gravar PDFs de Recibos Verdes/Rendas na pasta local:', err);
+    return 0;
+  }
+}
+
 export async function abrirPastaNoExploradorNativo(
   subpasta?: string,
   origem: 'evogex' | 'antiga' = 'evogex'

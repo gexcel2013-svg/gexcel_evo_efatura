@@ -1157,6 +1157,7 @@ def executar_job_recibos_verdes(
             jobs_dict[job_id]["docs_atuais"] = docs_ano
             jobs_dict[job_id]["total_esperado"] = docs_ano
             jobs_dict[job_id]["total_documentos"] = docs_ano
+            jobs_dict[job_id]["pdfs_baixados"] = pdfs_ok
             jobs_dict[job_id]["percentagem"] = 100
             extra_pdf = f" | {pdfs_ok} PDF(s)" if baixar_pdfs else ""
             extra_destino = " [SQLite + XML BdsRV]" if usar_xml_legado else " [SQLite BdsefaturaV4]"

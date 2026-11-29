@@ -443,7 +443,7 @@ if sys.platform != "win32":
         pass
 
 API_VERSION = os.environ.get("GEXCEL_EFATURA_VERSION", "4.2.30")
-BUILD_NUMBER = 64
+BUILD_NUMBER = 65
 _PROCESS_BOOT_STR = datetime.now().strftime("%d/%m %H:%M")
 _PROCESS_BOOT_SHORT = datetime.now().strftime("%H:%M")
 _PROCESS_MODE = "EXE" if getattr(sys, "frozen", False) else "DEV"
@@ -7758,15 +7758,64 @@ class RecibosVerdesLimparRequest(BaseModel):
 
 @app.get("/api/recibos-verdes/config")
 def api_obter_config_rv():
-    """Retorna os caminhos configurados para BdsefaturaV4 (SQLite), BdsRV (XML) e BdsRV_PDFs (PDFs)."""
+    """Retorna os caminhos configurados para BdsefaturaV4 (SQLite), BdsRV (XML), BdsRV_PDFs e o destino oficial no Gestor de Entidades."""
     return {
         "status": "ok",
         "assinatura": "API Importador e-Fatura Gexcel",
         "pasta_v4": str(pb_client.obter_pasta_v4()),
         "pasta_bdsrv": str(recibos_verdes_service.obter_pasta_bdsrv()),
         "pasta_pdfs": recibos_verdes_service.obter_pasta_pdfs_configurada(),
+        "destino_gestor": pb_client.obter_destino_recibos_verdes_gestor_evo12(),
         "alimentar_xml_legado": recibos_verdes_service.obter_alimentar_xml_legado(),
         "scraper_disponivel": recibos_verdes_service.SCRAPER_RV_DISPONIVEL
+    }
+
+
+@app.get("/api/recibos-verdes/exportar-pdfs/{nif}")
+def api_exportar_pdfs_rv_nif(nif: str, request: Request, limpar: bool = True):
+    """
+    Devolve os PDFs oficiais de Recibos Verdes e Rendas descarregados para o NIF (em Base64)
+    para que o browser os grave diretamente na pasta local Dados_evoGex\\PDFs_Recibos do cliente.
+    Em modo Cloud Zero-Storage, apaga os PDFs temporários da Hetzner imediatamente após a leitura.
+    """
+    import base64
+    block_resp = _enforcar_politica_teletrabalho(request, bloquear_lote=True)
+    if block_resp is not None:
+        return block_resp
+
+    nif_clean = re.sub(r"[^0-9]", "", str(nif or "")).strip()[:9]
+    pasta_pdfs = Path(recibos_verdes_service.obter_pasta_pdfs_configurada())
+    ficheiros = []
+    para_apagar: List[Path] = []
+
+    if nif_clean and pasta_pdfs.exists():
+        nif_dir = pasta_pdfs / nif_clean
+        if nif_dir.exists() and nif_dir.is_dir():
+            for pdf_file in sorted(nif_dir.rglob("*.pdf")):
+                if pdf_file.is_file() and pdf_file.stat().st_size > 200:
+                    rel_path = pdf_file.relative_to(pasta_pdfs).as_posix()
+                    raw_bytes = pdf_file.read_bytes()
+                    ficheiros.append({
+                        "rel_path": rel_path,
+                        "filename": pdf_file.name,
+                        "size": len(raw_bytes),
+                        "base64": base64.b64encode(raw_bytes).decode("ascii"),
+                    })
+                    para_apagar.append(pdf_file)
+
+    if limpar and workspace_context.is_cloud_zero_storage():
+        for f_del in para_apagar:
+            try:
+                f_del.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+    return {
+        "status": "sucesso",
+        "assinatura": "API Importador e-Fatura Gexcel",
+        "nif": nif_clean,
+        "total_ficheiros": len(ficheiros),
+        "ficheiros": ficheiros,
     }
 
 @app.post("/api/recibos-verdes/config")

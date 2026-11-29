@@ -12,7 +12,7 @@ import {
   FileCheck2,
   Loader2,
   KeyRound,
-  Save,
+  ExternalLink,
   Table2,
   ListFilter,
   Trash2,
@@ -45,7 +45,10 @@ import {
   hidratarSqliteNifSobDemanda,
   hidratarTodosSqlitesNifsSobDemanda,
   sincronizarSqlitesParaPastaLocal,
+  sincronizarPdfsRecibosParaPastaLocal,
 } from '../lib/localFsBridge';
+import { getEvoSubdomainUrl } from '../lib/evoCrossAppBridge';
+import { useAuth } from '../lib/auth';
 
 interface Entidade {
   id: string;
@@ -161,12 +164,18 @@ export function RecibosVerdesView({
     return saved !== null ? saved === 'true' : true;
   });
 
-  // Caminhos BdsefaturaV4 (SQLite), BdsRV (XML) e BdsRV_PDFs
+  // Caminhos BdsefaturaV4 (SQLite), BdsRV (XML) e Destino PDFs (fonte única: Gestor de Entidades)
+  const { token: ssoToken } = useAuth();
   const [pastaV4, setPastaV4] = useState<string>(() => obterResumoDestinosConfigurados().pastaV4);
   const [pastaBdsrv, setPastaBdsrv] = useState<string>(() => obterResumoDestinosConfigurados().pastaBdsrv);
   const [pastaPdfs, setPastaPdfs] = useState<string>(() => obterResumoDestinosConfigurados().pastaPdfs);
-  const [pastaPdfsEdit, setPastaPdfsEdit] = useState<string>(() => obterResumoDestinosConfigurados().pastaPdfs);
-  const [editandoPastaPdfs, setEditandoPastaPdfs] = useState<boolean>(false);
+  const [destinoGestor, setDestinoGestor] = useState<{
+    configurado_no_gestor?: boolean;
+    processo_titulo?: string;
+    mascara?: string;
+    copias_externas?: Array<{ slot: number; ativa: boolean; pasta_destino: string }>;
+    destino_principal?: string;
+  } | null>(null);
   const [copiadoCaminho, setCopiadoCaminho] = useState<string | null>(null);
 
   // Dados de Entidades e Matriz Anual
@@ -204,7 +213,6 @@ export function RecibosVerdesView({
       setPastaV4(resumo.pastaV4);
       setPastaBdsrv(resumo.pastaBdsrv);
       setPastaPdfs(resumo.pastaPdfs);
-      setPastaPdfsEdit(resumo.pastaPdfs);
     };
     window.addEventListener('gexcel-local-fs-updated', onFsUpdated);
     return () => window.removeEventListener('gexcel-local-fs-updated', onFsUpdated);
@@ -320,7 +328,9 @@ export function RecibosVerdesView({
         setPastaV4(v4Final);
         setPastaBdsrv(bdsrvFinal);
         setPastaPdfs(pdfsFinal);
-        setPastaPdfsEdit(pdfsFinal);
+        if (cfg.destino_gestor) {
+          setDestinoGestor(cfg.destino_gestor);
+        }
         if (typeof cfg.alimentar_xml_legado === 'boolean') {
           setGerarXmlLegado(cfg.alimentar_xml_legado);
           localStorage.setItem('gexcel_alimentar_xml_legado', String(cfg.alimentar_xml_legado));
@@ -357,7 +367,6 @@ export function RecibosVerdesView({
         }
         const pdfsFinal = isWindowsPath(data.pasta_pdfs) && !resumoLocal.evogexConfirmado ? data.pasta_pdfs : resumoLocal.pastaPdfs;
         setPastaPdfs(pdfsFinal);
-        if (!editandoPastaPdfs) setPastaPdfsEdit(pdfsFinal);
         onApiStatusChange?.(true);
       }
     } catch {
@@ -365,7 +374,7 @@ export function RecibosVerdesView({
     } finally {
       setCarregandoMatriz(false);
     }
-  }, [ano, tipoFluxo, editandoPastaPdfs, onApiStatusChange]);
+  }, [ano, tipoFluxo, onApiStatusChange]);
 
   // 3. Carregar Documentos Detalhados
   const carregarDocumentos = useCallback(async () => {
@@ -532,7 +541,14 @@ export function RecibosVerdesView({
       }
       if (algumTerminou) {
         if (nifsConcluidos.length > 0) {
-          await Promise.all(nifsConcluidos.map((n) => sincronizarSqlitesParaPastaLocal(n, false)));
+          await Promise.all(
+            nifsConcluidos.map(async (n) => {
+              await sincronizarSqlitesParaPastaLocal(n, false);
+              if (baixarPdfs) {
+                await sincronizarPdfsRecibosParaPastaLocal(n, false);
+              }
+            })
+          );
         }
         carregarMatriz();
         if (vista === 'documentos') carregarDocumentos();
@@ -542,7 +558,7 @@ export function RecibosVerdesView({
     const timer = window.setInterval(poll, 1500);
     pollingRef.current = timer;
     return () => clearInterval(timer);
-  }, [jobsPorNif, carregarMatriz, carregarDocumentos, vista]);
+  }, [jobsPorNif, carregarMatriz, carregarDocumentos, vista, baixarPdfs]);
 
   // 5. Funções Auxiliares de Caminho e Explorador do Windows
   const abrirNoExplorador = async (caminho: string) => {
@@ -568,22 +584,7 @@ export function RecibosVerdesView({
     setTimeout(() => setCopiadoCaminho(null), 2000);
   };
 
-  const guardarPastaPdfs = async () => {
-    if (!pastaPdfsEdit.trim()) return;
-    try {
-      const res = await fetch('http://127.0.0.1:8015/api/recibos-verdes/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pasta_pdfs: pastaPdfsEdit.trim() }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setPastaPdfs(data.pasta_pdfs);
-        setEditandoPastaPdfs(false);
-        carregarMatriz();
-      }
-    } catch {}
-  };
+  const gestorDestinosUrl = `${getEvoSubdomainUrl('entidades')}/?tab=configuracoes${ssoToken ? `&sso=${encodeURIComponent(ssoToken)}` : ''}`;
 
   const toggleGerarXmlLegado = async (novoValor: boolean) => {
     setGerarXmlLegado(novoValor);
@@ -1504,63 +1505,65 @@ export function RecibosVerdesView({
                         </label>
                       </div>
 
-                      {/* Pasta de PDFs Oficiais */}
+                      {/* Destino dos PDFs Oficiais (configurado exclusivamente no Gestor de Entidades) */}
                       <div className="pt-2 border-t border-[#d7e0ea] dark:border-[#222f3e] space-y-1.5">
-                        <span className="text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300 block">
-                          Pasta de PDFs Oficiais:
-                        </span>
-                        {editandoPastaPdfs ? (
-                          <div className="flex items-center space-x-1">
-                            <input
-                              type="text"
-                              value={pastaPdfsEdit}
-                              onChange={e => setPastaPdfsEdit(e.target.value)}
-                              className="text-[11px] font-mono bg-slate-100 dark:bg-[#132233] border border-[#0284c7] rounded px-1.5 py-1 text-foreground flex-1 min-w-0"
-                            />
-                            <button
-                              type="button"
-                              onClick={guardarPastaPdfs}
-                              className="p-1.5 rounded bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer shrink-0"
-                              title="Guardar caminho da pasta de PDFs"
-                            >
-                              <Save className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPastaPdfsEdit(pastaPdfs);
-                                setEditandoPastaPdfs(false);
-                              }}
-                              className="p-1.5 rounded bg-slate-200 dark:bg-[#1a2c40] text-foreground cursor-pointer shrink-0"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                            Destino PDFs (Gestor de Entidades):
+                          </span>
+                          <a
+                            href={gestorDestinosUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Configurar endereços e máscaras de Recibos Verdes e Rendas no Gestor de Entidades"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0284c7] dark:text-sky-400 hover:underline shrink-0"
+                          >
+                            <span>Configurar no Gestor</span>
+                            <ExternalLink className="w-2.5 h-2.5" />
+                          </a>
+                        </div>
+                        <div className="flex items-center justify-between gap-1.5 bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded px-2 py-1">
+                          <span
+                            title={`SafeDrive local: ${pastaPdfs}`}
+                            className="text-[11px] text-slate-800 dark:text-slate-200 break-all flex-1"
+                          >
+                            {pastaPdfs || 'Definido no Gestor de Entidades'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => copiarEndereco(pastaPdfs)}
+                            title="Copiar endereço da pasta de PDFs"
+                            className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#1d3148] text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
+                          >
+                            {copiadoCaminho === pastaPdfs ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => abrirNoExplorador(pastaPdfs)}
+                            title="Abrir pasta de PDFs no Explorador do Windows"
+                            className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#1d3148] text-[#0284c7] dark:text-sky-400 cursor-pointer shrink-0"
+                          >
+                            <FolderOpen className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {destinoGestor?.copias_externas && destinoGestor.copias_externas.length > 0 && (
+                          <div className="space-y-1">
+                            {destinoGestor.copias_externas.map((c) => (
+                              <div
+                                key={c.slot}
+                                className="flex items-center justify-between gap-1.5 bg-sky-50 dark:bg-[#0a1929] border border-sky-200 dark:border-sky-800 rounded px-2 py-1 text-[10.5px]"
+                              >
+                                <span className="font-bold text-[#0284c7] dark:text-sky-300 shrink-0">Cópia {c.slot}:</span>
+                                <span className="break-all text-slate-800 dark:text-slate-200 flex-1" title={c.pasta_destino}>{c.pasta_destino}</span>
+                              </div>
+                            ))}
                           </div>
-                        ) : (
-                          <div className="flex items-center justify-between gap-1.5 bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded px-2 py-1">
-                            <span
-                              onClick={() => setEditandoPastaPdfs(true)}
-                              title={`Clique para editar · Endereço completo: ${pastaPdfs}`}
-                              className="text-[11px] text-slate-800 dark:text-slate-200 break-all cursor-pointer hover:underline flex-1"
-                            >
-                              {pastaPdfs || 'Não definido'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => copiarEndereco(pastaPdfs)}
-                              title="Copiar endereço da pasta de PDFs (📋)"
-                              className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#1d3148] text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
-                            >
-                              {copiadoCaminho === pastaPdfs ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => abrirNoExplorador(pastaPdfs)}
-                              title="Abrir pasta de PDFs no Explorador do Windows (📂)"
-                              className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#1d3148] text-[#0284c7] dark:text-sky-400 cursor-pointer shrink-0"
-                            >
-                              <FolderOpen className="w-3.5 h-3.5" />
-                            </button>
+                        )}
+
+                        {destinoGestor?.mascara && (
+                          <div className="text-[10px] text-slate-600 dark:text-slate-400 break-all px-0.5">
+                            <span className="font-semibold">Máscara:</span> {destinoGestor.mascara}
                           </div>
                         )}
 

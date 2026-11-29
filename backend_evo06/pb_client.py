@@ -1364,6 +1364,98 @@ def _carregar_entidades_db_evo12(db_path: str, por_nif: Dict[str, Dict[str, Any]
         LOGGER.debug(f"Aviso ao ler Gestor de Entidades EVO-12 ({db_path}): {e_pb}")
 
 
+def obter_destino_recibos_verdes_gestor_evo12() -> Dict[str, Any]:
+    """
+    Lê a configuração oficial de destino e máscara do processo de Recibos Verdes e Rendas
+    (`tp_at_recibos_verdes_pdf_dw` / `at_recibos_verdes_pdf_dw`) a partir do Gestor de Entidades (EVO-12).
+    """
+    resultado: Dict[str, Any] = {
+        "configurado_no_gestor": False,
+        "processo_id": "tp_at_recibos_verdes_pdf_dw",
+        "processo_titulo": "PDF Oficial de Recibo Verde / Renda (AT)",
+        "mascara": "[IdContab]_[Nif]_ReciboVerde_[IdFichSite]_[Ano][Mês].pdf",
+        "copias_externas": [],
+        "destino_principal": "",
+        "origem": "gestor_entidades",
+    }
+
+    candidatos_db: List[Path] = []
+    try:
+        db_ws = obter_db_workspace_evo12_ram()
+        if db_ws and db_ws.exists():
+            candidatos_db.append(db_ws)
+    except Exception:
+        pass
+    if not candidatos_db:
+        try:
+            for d in obter_dbs_gestor_entidades_evo12():
+                if d and d.exists():
+                    candidatos_db.append(d)
+        except Exception:
+            pass
+
+    for db_path in candidatos_db:
+        try:
+            with sqlite3.connect(str(db_path), timeout=5) as conn:
+                conn.row_factory = sqlite3.Row
+                c = conn.cursor()
+                c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='tarefas_propriedades'")
+                if not c.fetchone():
+                    continue
+                c.execute(
+                    """
+                    SELECT id, id_subtarefa, nome_operacao, artefactos, copias_externas, config_origem
+                    FROM tarefas_propriedades
+                    WHERE id = 'tp_at_recibos_verdes_pdf_dw' OR id_subtarefa = 'at_recibos_verdes_pdf_dw'
+                    LIMIT 1
+                    """
+                )
+                row = c.fetchone()
+                if not row:
+                    continue
+
+                resultado["configurado_no_gestor"] = True
+                if row["nome_operacao"]:
+                    resultado["processo_titulo"] = str(row["nome_operacao"]).strip()
+
+                # Parse artefactos (máscara de nome)
+                try:
+                    raw_art = row["artefactos"]
+                    arts = json.loads(raw_art) if isinstance(raw_art, str) and raw_art.strip() else (raw_art if isinstance(raw_art, list) else [])
+                    for a in arts:
+                        if isinstance(a, dict) and str(a.get("padrao_nome") or "").strip():
+                            resultado["mascara"] = str(a["padrao_nome"]).strip()
+                            break
+                except Exception:
+                    pass
+
+                # Parse copias_externas (até 3 destinos configurados no Gestor)
+                try:
+                    raw_cop = row["copias_externas"]
+                    cops = json.loads(raw_cop) if isinstance(raw_cop, str) and raw_cop.strip() else (raw_cop if isinstance(raw_cop, list) else [])
+                    ativas = []
+                    for item in cops:
+                        if not isinstance(item, dict):
+                            continue
+                        pasta_d = str(item.get("pasta_destino_efetiva") or item.get("pasta_destino") or "").strip()
+                        if item.get("ativa") and pasta_d:
+                            ativas.append({
+                                "slot": int(item.get("slot") or len(ativas) + 1),
+                                "ativa": True,
+                                "pasta_destino": pasta_d,
+                            })
+                    resultado["copias_externas"] = ativas
+                    if ativas:
+                        resultado["destino_principal"] = ativas[0]["pasta_destino"]
+                except Exception:
+                    pass
+                return resultado
+        except Exception:
+            continue
+
+    return resultado
+
+
 def carregar_entidades_gestor_evo12() -> List[Dict[str, Any]]:
     """
     Carrega de forma unificada todas as entidades e respetivas credenciais AT/e-Fatura:
