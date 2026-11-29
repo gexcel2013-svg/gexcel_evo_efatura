@@ -723,7 +723,7 @@ export function RecibosVerdesView({
         window.open(data.portal_url, '_blank', 'noopener,noreferrer');
         setLoginStatusMsg({
           tipo: 'sucesso',
-          texto: `Portal de Recibos Verdes aberto para ${data.utilizador || nif} (utilizador copiado para a área de transferência).`,
+          texto: `Portal de Recibos Verdes aberto num novo separador para ${data.utilizador || nif} (NIF copiado). Nota: o login automático com Ponte SMS 2FA executa-se ao extrair (▶).`,
         });
         setTimeout(() => setLoginStatusMsg(null), 6000);
         return;

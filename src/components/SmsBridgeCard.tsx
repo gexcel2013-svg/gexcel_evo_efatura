@@ -244,7 +244,7 @@ export function SmsBridgeCard() {
                   <span>
                     No telemóvel, toque em <strong>Importar Macro evoGex Pronta</strong>, abra no MacroDroid e carregue no botão{' '}
                     <span
-                      className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-rose-600 text-white font-bold text-xs leading-none align-middle mx-0.5 shadow-2xs"
+                      className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white text-slate-900 border border-slate-400 font-bold text-xs leading-none align-middle mx-0.5 shadow-2xs"
                       aria-label="Botão Mais"
                     >
                       +

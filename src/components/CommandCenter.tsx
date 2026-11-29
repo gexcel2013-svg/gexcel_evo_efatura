@@ -781,7 +781,7 @@ export default function CommandCenter({
         window.open(data.portal_url, '_blank', 'noopener,noreferrer');
         setLoginStatusMsg({
           tipo: 'sucesso',
-          texto: `Portal e-Fatura aberto num novo separador para ${data.utilizador || nifAlvo} (utilizador copiado para colar).`,
+          texto: `Portal e-Fatura aberto num novo separador para ${data.utilizador || nifAlvo} (NIF copiado). Nota: o login automático com Ponte SMS 2FA executa-se ao sincronizar/extrair.`,
         });
         setTimeout(() => setLoginStatusMsg(null), 6000);
         return;
@@ -2670,7 +2670,9 @@ export default function CommandCenter({
                               title={
                                 senhasInvalidas[nifReal]
                                   ? `Login Automático Protegido: Senha registada como recusada pela AT (${senhasInvalidas[nifReal]}). Altere a senha em tCredenciais.xml antes de tentar novamente.`
-                                  : `Abrir e-Fatura no Navegador com Login Automático (${ent.nomecli || nifReal})`
+                                  : getMotorSource() !== 'local'
+                                    ? `Abrir Portal e-Fatura num novo separador (${ent.nomecli || nifReal}) — login manual no navegador (o login automático com 2FA corre na Sincronização)`
+                                    : `Abrir e-Fatura no Navegador com Login Automático (${ent.nomecli || nifReal})`
                               }
                             >
                               {loginEmCurso === nifReal ? (

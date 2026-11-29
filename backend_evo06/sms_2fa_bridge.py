@@ -790,7 +790,7 @@ def render_mobile_panel_html(
     <a class="btn btn-outline" href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noreferrer">1. Instalar MacroDroid (Google Play)</a>
     <p class="hint">Se já tem o MacroDroid instalado, avance diretamente para o Passo 2.</p>
     <a class="btn btn-green" href="{dl_esc}" download="evoGex_2FA.macro">2. Importar Macro evoGex Pronta (1 toque)</a>
-    <p class="hint">Toque no ficheiro descarregado para abrir no MacroDroid e carregue no botão <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#e11d48;color:#ffffff;font-weight:700;font-size:14px;line-height:1;vertical-align:middle;margin:0 2px;">+</span> <strong>(Adicionar)</strong> no canto inferior direito. Defina a bateria do MacroDroid como <strong>Sem Restrições</strong>.</p>
+    <p class="hint">Toque no ficheiro descarregado para abrir no MacroDroid e carregue no botão <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#ffffff;color:#0f172a;border:1px solid #94a3b8;font-weight:700;font-size:14px;line-height:1;vertical-align:middle;margin:0 2px;">+</span> <strong>(Adicionar)</strong> no canto inferior direito. Defina a bateria do MacroDroid como <strong>Sem Restrições</strong>.</p>
   </div>
   <div class="card">
     <div style="font-size:14px;font-weight:700;color:#38bdf8;">iPhone / iOS (Atalhos Nativos Apple)</div>
