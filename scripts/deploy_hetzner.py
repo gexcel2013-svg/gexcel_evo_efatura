@@ -254,7 +254,7 @@ def main():
     # 3. Garantir dependências Python e serviço systemd gevo-evo05-efatura.service (:8015)
     run_ssh(
         ssh,
-        "/opt/gexcel/evo07/venv/bin/pip install -q zeep lxml cryptography python-dotenv requests fastapi uvicorn psutil requests-file requests-toolbelt isodate platformdirs"
+        "/opt/gexcel/evo07/venv/bin/pip install -q google-genai zeep lxml cryptography python-dotenv requests fastapi uvicorn psutil requests-file requests-toolbelt isodate platformdirs"
     )
 
     service_unit = """[Unit]
