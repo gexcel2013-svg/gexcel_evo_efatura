@@ -183,6 +183,52 @@ def obter_pasta_pdfs_configurada() -> str:
     return default_dir
 
 
+def obter_politica_retencao_rv_safedrive() -> Dict[str, Any]:
+    """
+    Lê a regra unificada de validade SafeDrive (`Dados_evoGex/safedrive/auto_manutencao_config.json`)
+    para o processo `at_recibos_verdes_pdf_dw` (padrão: 12 meses, teto global 2 anos, carência 15 dias).
+    """
+    import json as _json
+    cfg_raw: Dict[str, Any] = {}
+    try:
+        raiz = Path(pb_client.obter_pasta_dados_raiz())
+        cfg_file = raiz / "safedrive" / "auto_manutencao_config.json"
+        if cfg_file.is_file():
+            loaded = _json.loads(cfg_file.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                cfg_raw = loaded
+    except Exception:
+        pass
+
+    ativo = bool(cfg_raw.get("ativo", True))
+    teto_anos = max(1, min(10, int(cfg_raw.get("teto_global_anos") or 2)))
+    teto_meses = teto_anos * 12
+    carencia_dias = max(1, min(90, int(cfg_raw.get("carencia_repescagem_dias") or 15)))
+    ov = (cfg_raw.get("overrides") or {}).get("at_recibos_verdes_pdf_dw")
+
+    modo = "retencao_meses"
+    meses_ef = min(12, teto_meses)
+    if isinstance(ov, dict):
+        m_ov = str(ov.get("modo") or "").strip()
+        if m_ov == "sobrescrever":
+            modo = "sobrescrever"
+            meses_ef = 0
+        elif m_ov == "teto_global":
+            modo = "teto_global"
+            meses_ef = teto_meses
+        elif m_ov == "retencao_meses":
+            modo = "retencao_meses"
+            meses_ef = min(max(1, int(ov.get("meses") or 12)), teto_meses)
+
+    return {
+        "ativo": ativo,
+        "modo": modo,
+        "meses": meses_ef,
+        "teto_global_anos": teto_anos,
+        "carencia_repescagem_dias": carencia_dias,
+    }
+
+
 def guardar_pasta_pdfs_configurada(caminho: str) -> str:
     """Guarda a pasta base para download de PDFs de Recibos Verdes e Rendas."""
     _init_config_rv_db()

@@ -46,6 +46,8 @@ import {
   hidratarTodosSqlitesNifsSobDemanda,
   sincronizarSqlitesParaPastaLocal,
   sincronizarPdfsRecibosParaPastaLocal,
+  lerPoliticaRetencaoRecibosVerdesLocal,
+  type PoliticaRetencaoRvLocal,
 } from '../lib/localFsBridge';
 import { getEvoSubdomainUrl } from '../lib/evoCrossAppBridge';
 import { useAuth } from '../lib/auth';
@@ -176,6 +178,14 @@ export function RecibosVerdesView({
     copias_externas?: Array<{ slot: number; ativa: boolean; pasta_destino: string }>;
     destino_principal?: string;
   } | null>(null);
+  const [retencaoRv, setRetencaoRv] = useState<PoliticaRetencaoRvLocal>({
+    ativo: true,
+    modo: 'retencao_meses',
+    mesesEfetivos: 12,
+    tetoGlobalAnos: 2,
+    carenciaDias: 15,
+    label: '12 meses (teto 2 anos)',
+  });
   const [copiadoCaminho, setCopiadoCaminho] = useState<string | null>(null);
 
   // Dados de Entidades e Matriz Anual
@@ -207,12 +217,17 @@ export function RecibosVerdesView({
   };
 
   useEffect(() => {
+    const carregarRetencao = () => {
+      void lerPoliticaRetencaoRecibosVerdesLocal().then(setRetencaoRv);
+    };
+    carregarRetencao();
     const onFsUpdated = () => {
       const resumo = obterResumoDestinosConfigurados();
       setCaminhoDestinoLocal(resumo.pastaV4);
       setPastaV4(resumo.pastaV4);
       setPastaBdsrv(resumo.pastaBdsrv);
       setPastaPdfs(resumo.pastaPdfs);
+      carregarRetencao();
     };
     window.addEventListener('gexcel-local-fs-updated', onFsUpdated);
     return () => window.removeEventListener('gexcel-local-fs-updated', onFsUpdated);
@@ -1566,6 +1581,21 @@ export function RecibosVerdesView({
                             <span className="font-semibold">Máscara:</span> {destinoGestor.mascara}
                           </div>
                         )}
+
+                        <div className="flex items-center justify-between gap-2 bg-emerald-50 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-700 rounded px-2 py-1 text-[10.5px]">
+                          <span className="text-emerald-900 dark:text-emerald-200 font-semibold">
+                            Validade SafeDrive: <span className="font-mono">{retencaoRv.label}</span>
+                          </span>
+                          <a
+                            href={gestorDestinosUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[#0284c7] dark:text-sky-300 hover:underline font-semibold shrink-0"
+                          >
+                            <span>Ajustar</span>
+                            <ExternalLink className="w-2.5 h-2.5" />
+                          </a>
+                        </div>
 
                         {pastaBdsrv && (
                           <div className="flex items-center justify-between gap-1.5 bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded px-2 py-1 text-[10.5px]">

@@ -874,9 +874,185 @@ export function sincronizarSqlitesParaPastaLocal(nif?: string, pedirPermissao = 
   return run;
 }
 
+export interface PoliticaRetencaoRvLocal {
+  ativo: boolean;
+  modo: 'sobrescrever' | 'retencao_meses' | 'teto_global';
+  mesesEfetivos: number;
+  tetoGlobalAnos: number;
+  carenciaDias: number;
+  label: string;
+}
+
+const MANUTENCAO_STORAGE_PREFIX = 'gexcel_safedrive_manutencao_cfg_v1';
+const MANUTENCAO_FILE_NAME = 'auto_manutencao_config.json';
+const RV_MANIFEST_FILE_NAME = 'recibos_verdes_manifest.json';
+
+interface RvManifestEntry {
+  rel_path: string;
+  nif: string;
+  ano: number;
+  mes: number;
+  arquivado_em: string;
+}
+
+function resolverPoliticaRvDeSnapshot(raw: any): PoliticaRetencaoRvLocal {
+  const ativo = raw?.ativo !== false;
+  const tetoGlobalAnos = Math.max(1, Math.min(10, Number(raw?.teto_global_anos) || 2));
+  const tetoMeses = tetoGlobalAnos * 12;
+  const carenciaDias = Math.max(1, Math.min(90, Number(raw?.carencia_repescagem_dias) || 15));
+  const ov = raw?.overrides?.at_recibos_verdes_pdf_dw;
+
+  let modo: 'sobrescrever' | 'retencao_meses' | 'teto_global' = 'retencao_meses';
+  let mesesEfetivos = Math.min(12, tetoMeses);
+
+  if (ov && typeof ov === 'object') {
+    const m = String(ov.modo || '').trim();
+    if (m === 'sobrescrever') {
+      modo = 'sobrescrever';
+      mesesEfetivos = 0;
+    } else if (m === 'teto_global') {
+      modo = 'teto_global';
+      mesesEfetivos = tetoMeses;
+    } else if (m === 'retencao_meses') {
+      modo = 'retencao_meses';
+      mesesEfetivos = Math.min(Math.max(1, Number(ov.meses) || 12), tetoMeses);
+    }
+  }
+
+  const label = !ativo
+    ? 'Limpeza automática pausada'
+    : modo === 'sobrescrever'
+      ? 'Substituir (só mais recente)'
+      : modo === 'teto_global'
+        ? `Teto global (${tetoGlobalAnos} anos)`
+        : `${mesesEfetivos} meses (teto ${tetoGlobalAnos} anos)`;
+
+  return { ativo, modo, mesesEfetivos, tetoGlobalAnos, carenciaDias, label };
+}
+
+export async function lerPoliticaRetencaoRecibosVerdesLocal(): Promise<PoliticaRetencaoRvLocal> {
+  let fromStorage: any = null;
+  try {
+    const cid = (obterLocalFsCentroConfig()?.id || '').trim();
+    const raw =
+      (cid ? localStorage.getItem(`${MANUTENCAO_STORAGE_PREFIX}::${cid}`) : null) ||
+      localStorage.getItem(MANUTENCAO_STORAGE_PREFIX);
+    if (raw) fromStorage = JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+
+  let fromDisk: any = null;
+  try {
+    const rootHandle = await obterHandleEvogexAtivo(false);
+    if (rootHandle) {
+      const sdDir = await rootHandle.getDirectoryHandle('safedrive', { create: false });
+      const fh = await sdDir.getFileHandle(MANUTENCAO_FILE_NAME, { create: false });
+      const file = await fh.getFile();
+      fromDisk = JSON.parse(await file.text());
+    }
+  } catch {
+    // pasta ainda não ligada ou ficheiro ainda não existe
+  }
+
+  let chosen = fromDisk || fromStorage || null;
+  if (fromDisk && fromStorage) {
+    const tD = Date.parse(fromDisk.updated_at || '') || 0;
+    const tS = Date.parse(fromStorage.updated_at || '') || 0;
+    chosen = tD >= tS ? fromDisk : fromStorage;
+  }
+  return resolverPoliticaRvDeSnapshot(chosen);
+}
+
+function extrairAnoMesDeRelPath(relPath: string): { ano: number; mes: number } {
+  const mFull = relPath.match(/(?:^|[\\/])(20\d{2})-(\d{2})-/);
+  if (mFull) return { ano: Number(mFull[1]), mes: Math.max(1, Math.min(12, Number(mFull[2]))) };
+  const mCompact = relPath.match(/(20\d{2})(\d{2})/);
+  if (mCompact) return { ano: Number(mCompact[1]), mes: Math.max(1, Math.min(12, Number(mCompact[2]))) };
+  const mYear = relPath.match(/(20\d{2})/);
+  const now = new Date();
+  return { ano: mYear ? Number(mYear[1]) : now.getFullYear(), mes: now.getMonth() + 1 };
+}
+
+async function removerFicheiroNoHandle(baseDir: any, parts: string[], fname: string): Promise<boolean> {
+  try {
+    let dir = baseDir;
+    for (const seg of parts) {
+      dir = await dir.getDirectoryHandle(seg, { create: false });
+    }
+    await dir.removeEntry(fname);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function executarLimpezaPdfsRecibosExpiradosLocal(
+  pedirPermissao = false
+): Promise<{ removidos: number; mesesEfetivos: number; tetoAnos: number }> {
+  const pol = await lerPoliticaRetencaoRecibosVerdesLocal();
+  if (!pol.ativo || pol.modo === 'sobrescrever' || pol.mesesEfetivos <= 0) {
+    return { removidos: 0, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
+  }
+  try {
+    const rootHandle = await obterHandleEvogexAtivo(pedirPermissao);
+    if (!rootHandle) return { removidos: 0, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
+    if (!pedirPermissao && typeof rootHandle.queryPermission === 'function') {
+      const perm = await rootHandle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') return { removidos: 0, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
+    }
+
+    const sdDir = await rootHandle.getDirectoryHandle('safedrive', { create: true });
+    let entries: RvManifestEntry[] = [];
+    try {
+      const fh = await sdDir.getFileHandle(RV_MANIFEST_FILE_NAME, { create: false });
+      const parsed = JSON.parse(await (await fh.getFile()).text());
+      if (Array.isArray(parsed)) entries = parsed;
+    } catch {
+      return { removidos: 0, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
+    }
+
+    const now = new Date();
+    const cutoff = new Date(now.getFullYear(), now.getMonth() - pol.mesesEfetivos, now.getDate());
+    const carenciaMs = pol.carenciaDias * 24 * 60 * 60 * 1000;
+    const pdfsHandle = await rootHandle.getDirectoryHandle('PDFs_Recibos', { create: true });
+
+    const mantidos: RvManifestEntry[] = [];
+    let removidos = 0;
+
+    for (const item of entries) {
+      const fimPeriodo = new Date(item.ano, item.mes, 0, 23, 59, 59);
+      const dtArq = Date.parse(item.arquivado_em || '') || now.getTime();
+      const foraCarencia = now.getTime() - dtArq >= carenciaMs;
+      if (fimPeriodo < cutoff && foraCarencia) {
+        const parts = String(item.rel_path || '').split('/').filter(Boolean);
+        const fname = parts.pop();
+        if (fname) {
+          await removerFicheiroNoHandle(pdfsHandle, parts, fname);
+        }
+        removidos++;
+      } else {
+        mantidos.push(item);
+      }
+    }
+
+    if (removidos > 0) {
+      const fhOut = await sdDir.getFileHandle(RV_MANIFEST_FILE_NAME, { create: true });
+      const wr = await fhOut.createWritable();
+      await wr.write(JSON.stringify(mantidos, null, 2));
+      await wr.close();
+    }
+
+    return { removidos, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
+  } catch {
+    return { removidos: 0, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
+  }
+}
+
 /**
- * Descarrega os PDFs oficiais de Recibos Verdes e Rendas extraídos na Hetzner para uma empresa
- * e grava-os fisicamente em Dados_evoGex\PDFs_Recibos\<rel_path> na pasta ligada do escritório.
+ * Descarrega os PDFs oficiais de Recibos Verdes e Rendas extraídos na Hetzner para uma empresa,
+ * grava-os fisicamente em Dados_evoGex\PDFs_Recibos\<rel_path> na pasta ligada do escritório
+ * e regista-os no manifesto de validade SafeDrive para limpeza automática de expirados.
  */
 export async function sincronizarPdfsRecibosParaPastaLocal(nif: string, pedirPermissao = false): Promise<number> {
   try {
@@ -901,14 +1077,44 @@ export async function sincronizarPdfsRecibosParaPastaLocal(nif: string, pedirPer
 
     const pdfsHandle = await rootHandle.getDirectoryHandle('PDFs_Recibos', { create: true });
     let gravados = 0;
+    const novosRegistos: RvManifestEntry[] = [];
+    const nowIso = new Date().toISOString();
+
     for (const f of ficheiros) {
       const parts = f.rel_path.split('/').filter(Boolean);
       const fname = parts.pop();
       if (!fname) continue;
       const bytes = base64ToUint8Array(f.base64);
       await escreverFicheiroNoHandle(pdfsHandle, parts, fname, bytes);
+      const { ano, mes } = extrairAnoMesDeRelPath(f.rel_path);
+      novosRegistos.push({ rel_path: f.rel_path, nif, ano, mes, arquivado_em: nowIso });
       gravados++;
     }
+
+    if (novosRegistos.length > 0) {
+      try {
+        const sdDir = await rootHandle.getDirectoryHandle('safedrive', { create: true });
+        let existentes: RvManifestEntry[] = [];
+        try {
+          const fhIn = await sdDir.getFileHandle(RV_MANIFEST_FILE_NAME, { create: false });
+          const parsed = JSON.parse(await (await fhIn.getFile()).text());
+          if (Array.isArray(parsed)) existentes = parsed;
+        } catch {
+          // novo manifesto
+        }
+        const byPath = new Map<string, RvManifestEntry>();
+        for (const e of existentes) if (e?.rel_path) byPath.set(e.rel_path, e);
+        for (const n of novosRegistos) byPath.set(n.rel_path, n);
+        const fhOut = await sdDir.getFileHandle(RV_MANIFEST_FILE_NAME, { create: true });
+        const wr = await fhOut.createWritable();
+        await wr.write(JSON.stringify(Array.from(byPath.values()), null, 2));
+        await wr.close();
+      } catch {
+        // ignorar erro não bloqueante de manifesto
+      }
+      void executarLimpezaPdfsRecibosExpiradosLocal(false);
+    }
+
     return gravados;
   } catch (err) {
     console.warn('[LOCAL FS] Aviso ao gravar PDFs de Recibos Verdes/Rendas na pasta local:', err);

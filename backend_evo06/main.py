@@ -443,7 +443,7 @@ if sys.platform != "win32":
         pass
 
 API_VERSION = os.environ.get("GEXCEL_EFATURA_VERSION", "4.2.30")
-BUILD_NUMBER = 66
+BUILD_NUMBER = 67
 _PROCESS_BOOT_STR = datetime.now().strftime("%d/%m %H:%M")
 _PROCESS_BOOT_SHORT = datetime.now().strftime("%H:%M")
 _PROCESS_MODE = "EXE" if getattr(sys, "frozen", False) else "DEV"
@@ -7766,6 +7766,7 @@ def api_obter_config_rv():
         "pasta_bdsrv": str(recibos_verdes_service.obter_pasta_bdsrv()),
         "pasta_pdfs": recibos_verdes_service.obter_pasta_pdfs_configurada(),
         "destino_gestor": pb_client.obter_destino_recibos_verdes_gestor_evo12(),
+        "retencao_safedrive": recibos_verdes_service.obter_politica_retencao_rv_safedrive(),
         "alimentar_xml_legado": recibos_verdes_service.obter_alimentar_xml_legado(),
         "scraper_disponivel": recibos_verdes_service.SCRAPER_RV_DISPONIVEL
     }
