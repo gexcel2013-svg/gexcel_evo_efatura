@@ -598,6 +598,95 @@ def _listar_nifs_com_db_rv() -> List[str]:
     return sorted(nifs)
 
 
+def _contar_pdfs_rv_safedrive(ano: int) -> Dict[str, int]:
+    """
+    Conta exclusivamente os PDFs oficiais de Recibos Verdes e Rendas arquivados no SafeDrive
+    (`safedrive_catalog.db` -> `safedrive_objects`), agrupados por NIF para o exercício indicado.
+    """
+    contagem: Dict[str, int] = {}
+    ano_str = str(int(ano))
+
+    candidatos_db: List[Path] = []
+    try:
+        raiz = Path(pb_client.obter_pasta_dados_raiz())
+        candidatos_db.append(raiz / "safedrive" / "safedrive_catalog.db")
+    except Exception:
+        pass
+    try:
+        db_ws = pb_client.obter_db_workspace_evo12_ram()
+        if db_ws:
+            candidatos_db.append(db_ws.parent.parent / "safedrive" / "safedrive_catalog.db")
+            candidatos_db.append(db_ws.parent / "safedrive_catalog.db")
+    except Exception:
+        pass
+
+    for db_sd in candidatos_db:
+        try:
+            if not db_sd or not db_sd.exists():
+                continue
+            with sqlite3.connect(str(db_sd), timeout=4) as conn:
+                c = conn.cursor()
+                c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='safedrive_objects'")
+                if not c.fetchone():
+                    continue
+                c.execute(
+                    """
+                    SELECT nif, COUNT(*)
+                    FROM safedrive_objects
+                    WHERE CAST(ano AS TEXT) = ?
+                      AND (LOWER(extensao) IN ('.pdf', 'pdf') OR LOWER(nome_ficheiro) LIKE '%.pdf')
+                      AND (
+                        LOWER(categoria) LIKE '%recibo%'
+                        OR LOWER(categoria) LIKE '%renda%'
+                        OR LOWER(subpasta_virtual) LIKE '%recibo%'
+                        OR LOWER(subpasta_virtual) LIKE '%renda%'
+                      )
+                    GROUP BY nif
+                    """,
+                    (ano_str,),
+                )
+                for row in c.fetchall():
+                    nif_k = re.sub(r"[^0-9]", "", str(row[0] or "")).strip()[:9]
+                    if len(nif_k) == 9:
+                        contagem[nif_k] = int(row[1] or 0)
+                return contagem
+        except Exception:
+            continue
+
+    # Fallback HTTP para o serviço SafeDrive local/Hetzner (:8095) no workspace ativo
+    try:
+        import urllib.request
+        import json as _json
+        headers = {}
+        try:
+            import workspace_context
+            ws_id = workspace_context.get_current_ws_id()
+            if ws_id and ws_id != "default":
+                headers["X-Gexcel-Workspace"] = ws_id
+        except Exception:
+            pass
+        req = urllib.request.Request("http://127.0.0.1:8095/api/safedrive/summary", headers=headers)
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            if resp.status == 200:
+                payload = _json.loads(resp.read().decode("utf-8", errors="ignore"))
+                for fobj in payload.get("files") or []:
+                    if str(fobj.get("ano") or "") != ano_str:
+                        continue
+                    ext = str(fobj.get("extensao") or "").lower()
+                    fname = str(fobj.get("nome_ficheiro") or "").lower()
+                    if ext not in (".pdf", "pdf") and not fname.endswith(".pdf"):
+                        continue
+                    cat = f"{fobj.get('categoria') or ''} {fobj.get('subpasta_virtual') or ''}".lower()
+                    if "recibo" in cat or "renda" in cat:
+                        nif_k = re.sub(r"[^0-9]", "", str(fobj.get("nif") or "")).strip()[:9]
+                        if len(nif_k) == 9:
+                            contagem[nif_k] = contagem.get(nif_k, 0) + 1
+    except Exception:
+        pass
+
+    return contagem
+
+
 def obter_matriz_anual_rv(ano: int, tipo: str = "compras", pasta_pdfs_override: Optional[str] = None) -> Dict[str, Any]:
     """
     Retorna a matriz agregada de Recibos Verdes e Recibos de Renda por empresa e por mês (1..12).
@@ -617,6 +706,7 @@ def obter_matriz_anual_rv(ano: int, tipo: str = "compras", pasta_pdfs_override: 
     # 2. Consultar todas as bases SQLite `recibos_verdes_{NIF}.db` em BdsefaturaV4
     empresas: Dict[str, Any] = {}
     nifs_com_db = _listar_nifs_com_db_rv()
+    pdfs_safedrive_por_nif = _contar_pdfs_rv_safedrive(int(ano))
 
     for nif_clean in nifs_com_db:
         db_path = obter_db_rv_cliente_path(nif_clean)
@@ -691,15 +781,7 @@ def obter_matriz_anual_rv(ano: int, tipo: str = "compras", pasta_pdfs_override: 
                         m_entry["rv"] += 1
                         total_rv_ano += 1
 
-                    # Verificar se o PDF existe ou se já estava marcado como baixado
-                    baixado_flag = str(r["baixado"] or "").strip().lower() == "sim"
-                    if not baixado_flag and r["caminho_pdf"] and os.path.exists(r["caminho_pdf"]):
-                        baixado_flag = True
-
-                    if baixado_flag:
-                        m_entry["baixados"] += 1
-                        total_baixados_ano += 1
-
+                    # Contagem real de PDFs vem exclusivamente do SafeDrive (não usar marcador legado <Baixado>)
                     if is_anulado:
                         m_entry["anulados"] += 1
                         total_anulados_ano += 1
@@ -730,7 +812,9 @@ def obter_matriz_anual_rv(ano: int, tipo: str = "compras", pasta_pdfs_override: 
             continue
 
         caminho_xml = pasta_bdsrv / tipo_code / str(ano) / nif_clean / f"{ano}.{nif_clean}.RVerd{tipo_code}.xml"
+        total_baixados_ano = int(pdfs_safedrive_por_nif.get(nif_clean, 0))
         if total_docs_ano > 0 or total_rendas_historico > 0 or caminho_xml.exists():
+            is_windows_local = (sys.platform == "win32")
             empresas[nif_clean] = {
                 "meses": meses_dict,
                 "total_docs_ano": total_docs_ano,
@@ -746,8 +830,8 @@ def obter_matriz_anual_rv(ano: int, tipo: str = "compras", pasta_pdfs_override: 
                 "total_liquido_ano": total_liquido_ano,
                 "tem_incompletos": len(meses_incompletos) > 0,
                 "meses_incompletos": sorted(list(meses_incompletos)),
-                "caminho_xml": str(caminho_xml) if caminho_xml.exists() else db_path,
-                "caminho_sqlite": db_path,
+                "caminho_xml": str(caminho_xml) if (is_windows_local and caminho_xml.exists()) else "",
+                "caminho_sqlite": db_path if is_windows_local else "",
                 "tem_xml_legado": caminho_xml.exists(),
                 "ultima_atualizacao": ultima_atualizacao,
             }

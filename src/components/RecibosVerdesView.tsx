@@ -1656,7 +1656,11 @@ export function RecibosVerdesView({
                     <th onClick={() => handleSortMatriz('total_rendas_ano')} className="py-2 px-2 text-right cursor-pointer hover:text-[#0284c7] whitespace-nowrap">
                       Rendas {renderSortIconMatriz('total_rendas_ano')}
                     </th>
-                    <th onClick={() => handleSortMatriz('total_baixados_ano')} className="py-2 px-2 text-right cursor-pointer hover:text-[#0284c7] whitespace-nowrap">
+                    <th
+                      onClick={() => handleSortMatriz('total_baixados_ano')}
+                      title="PDFs oficiais arquivados no SafeDrive"
+                      className="py-2 px-2 text-right cursor-pointer hover:text-[#0284c7] whitespace-nowrap"
+                    >
                       PDFs {renderSortIconMatriz('total_baixados_ano')}
                     </th>
                     <th onClick={() => handleSortMatriz('total_docs_ano')} className="py-2 px-2 text-right cursor-pointer hover:text-[#0284c7] whitespace-nowrap">
@@ -1804,7 +1808,10 @@ export function RecibosVerdesView({
                         >
                           {dados?.total_rendas_ano || 0}
                         </td>
-                        <td className="py-1.5 px-2 text-right font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+                        <td
+                          title="PDFs oficiais arquivados no SafeDrive"
+                          className="py-1.5 px-2 text-right font-semibold text-amber-700 dark:text-amber-400 tabular-nums"
+                        >
                           {dados?.total_baixados_ano || 0}
                         </td>
                         <td
@@ -1839,12 +1846,12 @@ export function RecibosVerdesView({
                                 <Globe className="w-3 h-3" />
                               )}
                             </button>
-                            {dados?.caminho_xml ? (
+                            {(dados?.total_docs_ano || 0) > 0 || (dados?.total_rendas_historico || 0) > 0 ? (
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => abrirNoExplorador(dados.caminho_xml)}
-                                  title={`Abrir XML no Explorador do Windows: ${dados.caminho_xml}`}
+                                  onClick={() => abrirDrilldown(ent.nif, 0, 'todos')}
+                                  title={`Ver documentos desta empresa (${ano})`}
                                   className="w-6 h-6 inline-flex items-center justify-center rounded bg-slate-100 dark:bg-[#16273b] border border-slate-300 dark:border-[#2a405a] text-[#0284c7] dark:text-sky-400 cursor-pointer"
                                 >
                                   <FolderOpen className="w-3 h-3" />
@@ -1852,7 +1859,7 @@ export function RecibosVerdesView({
                                 <button
                                   type="button"
                                   onClick={() => limparDadosEntidade(ent.nif)}
-                                  title="Limpar ficheiro XML desta entidade"
+                                  title={`Limpar dados de Recibos Verdes e Rendas desta entidade (${ano})`}
                                   className="w-6 h-6 inline-flex items-center justify-center rounded bg-rose-50 dark:bg-[#240e14] border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
                                 >
                                   <Trash2 className="w-3 h-3" />
