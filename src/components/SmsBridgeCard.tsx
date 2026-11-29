@@ -16,6 +16,8 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { sincronizarSqlitesParaPastaLocal } from '../lib/localFsBridge';
+import { TableSearchInput } from './ui/TableSearchInput';
+import { matchesUniversalSearch } from '../lib/tableSearch';
 
 export interface Entidade2faInfo {
   estado: 'bloqueado_2fa' | 'sms_autorizado' | string;
@@ -64,6 +66,7 @@ export function SmsBridgeCard() {
   const [msgTeste, setMsgTeste] = useState<string | null>(null);
   const [ocupadoNif, setOcupadoNif] = useState<string | null>(null);
   const [avancadoAberto, setAvancadoAberto] = useState<boolean>(false);
+  const [pesquisaMarcadas, setPesquisaMarcadas] = useState<string>('');
 
   const carregarDados = useCallback(async () => {
     try {
@@ -426,18 +429,39 @@ export function SmsBridgeCard() {
             Ainda não existem entidades marcadas como «2FA Bloqueado» ou «SMS 2FA Ativo».
           </div>
         ) : (
-          <div className="rounded border border-[#d7e0ea] dark:border-[#222f3e] overflow-hidden">
-            <table className="w-full text-xs font-mono">
-              <thead className="bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]">
-                <tr>
-                  <th className="py-2 px-3 text-left">NIF</th>
-                  <th className="py-2 px-3 text-left">Entidade</th>
-                  <th className="py-2 px-3 text-left">Estado 2FA</th>
-                  <th className="py-2 px-3 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-[#222f3e]">
-                {listaMarcadas.map(([nif, info]) => {
+          (() => {
+            const listaFiltrada = listaMarcadas.filter(([nif, info]) =>
+              matchesUniversalSearch(pesquisaMarcadas, [
+                nif,
+                mapaNomes.get(nif) || '',
+                info.estado === 'sms_autorizado' ? 'sms 2fa ativo autorizado' : '2fa bloqueado',
+                info.detalhe,
+              ])
+            );
+            return (
+              <div className="space-y-2">
+                <div className="flex justify-end">
+                  <TableSearchInput
+                    value={pesquisaMarcadas}
+                    onChange={setPesquisaMarcadas}
+                    placeholder="Pesquisar NIF, entidade ou estado 2FA..."
+                    count={listaFiltrada.length}
+                    total={listaMarcadas.length}
+                    className="w-full sm:w-72"
+                  />
+                </div>
+                <div className="rounded border border-[#d7e0ea] dark:border-[#222f3e] overflow-hidden">
+                  <table className="w-full text-xs font-mono">
+                    <thead className="bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]">
+                      <tr>
+                        <th className="py-2 px-3 text-left">NIF</th>
+                        <th className="py-2 px-3 text-left">Entidade</th>
+                        <th className="py-2 px-3 text-left">Estado 2FA</th>
+                        <th className="py-2 px-3 text-right">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-[#222f3e]">
+                      {listaFiltrada.map(([nif, info]) => {
                   const autorizado = info.estado === 'sms_autorizado';
                   return (
                     <tr key={nif} className="bg-white dark:bg-[#0c1520]">
@@ -495,9 +519,12 @@ export function SmsBridgeCard() {
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()
         )}
       </div>
     </div>

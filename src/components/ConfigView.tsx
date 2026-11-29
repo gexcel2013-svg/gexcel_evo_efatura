@@ -24,6 +24,8 @@ import {
   Smartphone
 } from 'lucide-react';
 import { SmsBridgeCard } from './SmsBridgeCard';
+import { TableSearchInput } from './ui/TableSearchInput';
+import { matchesUniversalSearch } from '../lib/tableSearch';
 import { useAuth } from '../lib/auth';
 import { getEvoSubdomainUrl } from '../lib/evoCrossAppBridge';
 import { validateEmail, validatePhone, formatPhoneDisplay } from '../lib/contactValidation';
@@ -160,6 +162,7 @@ export function ConfigView() {
   const [teleworkPickerUserId, setTeleworkPickerUserId] = useState<string | null>(null);
   const [novoCodigoCasaBanner, setNovoCodigoCasaBanner] = useState<{ nome: string; code: string; expiresAt: string } | null>(null);
   const [carregandoUsers, setCarregandoUsers] = useState<boolean>(false);
+  const [pesquisaUsers, setPesquisaUsers] = useState<string>('');
   const [sortCol, setSortCol] = useState<UserSortColumn>('nome');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
@@ -504,7 +507,19 @@ export function ConfigView() {
   }, [availableApps]);
 
   const utilizadoresOrdenados = useMemo(() => {
-    const arr = [...utilizadores];
+    const arr = utilizadores.filter(u =>
+      matchesUniversalSearch(pesquisaUsers, [
+        u.nome,
+        u.username,
+        u.email,
+        u.telefone,
+        u.role === 'admin' ? 'administrador admin' : 'operador subutilizador',
+        formatarCentrosUser(u),
+        formatarModulosUser(u),
+        u.telework?.mode,
+        u.ativo ? 'ativo' : 'inativo suspenso',
+      ])
+    );
     arr.sort((a, b) => {
       let cmp = 0;
       if (sortCol === 'nome') {
@@ -532,7 +547,7 @@ export function ConfigView() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return arr;
-  }, [utilizadores, sortCol, sortDir, formatarCentrosUser, formatarModulosUser]);
+  }, [utilizadores, pesquisaUsers, sortCol, sortDir, formatarCentrosUser, formatarModulosUser]);
 
   const handleCopiarCaminho = async (caminho: string, label: string) => {
     if (!caminho) return;
@@ -2197,6 +2212,17 @@ export function ConfigView() {
                 </div>
               </div>
             )}
+
+            <div className="flex justify-end">
+              <TableSearchInput
+                value={pesquisaUsers}
+                onChange={setPesquisaUsers}
+                placeholder="Pesquisar nome, e-mail, perfil, centro ou estado..."
+                count={utilizadoresOrdenados.length}
+                total={utilizadores.length}
+                className="w-full sm:w-80"
+              />
+            </div>
 
             <div className="overflow-x-auto rounded border border-slate-300 dark:border-[#222f3e]">
               <table className="w-full text-left text-xs font-mono">

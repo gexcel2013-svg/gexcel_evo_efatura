@@ -36,6 +36,8 @@ import {
 import { type Entidade2faInfo } from './SmsBridgeCard';
 import { EmpresaSelectorCombobox } from './EmpresaSelectorCombobox';
 import { AssistenteImportacaoPanel } from './AssistenteImportacaoPanel';
+import { TableSearchInput } from './ui/TableSearchInput';
+import { matchesUniversalSearch } from '../lib/tableSearch';
 import {
   isWindowsPath,
   obterResumoDestinosConfigurados,
@@ -172,6 +174,7 @@ export function RecibosVerdesView({
   const [matrizEmpresas, setMatrizEmpresas] = useState<Record<string, EmpresaMatrizRV>>({});
   const [senhasInvalidas, setSenhasInvalidas] = useState<Record<string, any>>({});
   const [entidades2fa, setEntidades2fa] = useState<Record<string, Entidade2faInfo>>({});
+  const [pesquisaMatriz, setPesquisaMatriz] = useState<string>('');
   const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
   const [nifMatrizFiltro, setNifMatrizFiltro] = useState<string>('');
   const [carregandoMatriz, setCarregandoMatriz] = useState<boolean>(false);
@@ -799,6 +802,22 @@ export function RecibosVerdesView({
 
     const lista = Array.from(mapaEnt.values()).filter(ent => {
       if (nifMatrizFiltro && ent.nif !== nifMatrizFiltro) return false;
+      if (pesquisaMatriz.trim()) {
+        const info2fa = entidades2fa[ent.nif];
+        const job = jobsPorNif[ent.nif];
+        return matchesUniversalSearch(pesquisaMatriz, [
+          ent.nif,
+          ent.nomecli,
+          ent.cod,
+          ent.id,
+          ent.subutilizador,
+          senhasInvalidas[ent.nif] ? `senha invalida ${senhasInvalidas[ent.nif]}` : '',
+          info2fa?.estado === 'sms_autorizado' ? 'sms 2fa ativo autorizado' : info2fa?.estado,
+          info2fa?.detalhe,
+          job?.mensagem,
+          job?.status,
+        ]);
+      }
       return true;
     });
 
@@ -826,7 +845,7 @@ export function RecibosVerdesView({
     });
 
     return lista;
-  }, [entidades, matrizEmpresas, nifMatrizFiltro, sortColMatriz, sortDirMatriz, resolverNomeEntidade]);
+  }, [entidades, matrizEmpresas, nifMatrizFiltro, pesquisaMatriz, entidades2fa, senhasInvalidas, jobsPorNif, sortColMatriz, sortDirMatriz, resolverNomeEntidade]);
 
   // Totais Globais da Matriz
   const totaisGlobaisMatriz = useMemo(() => {
@@ -1298,7 +1317,17 @@ export function RecibosVerdesView({
                   </button>
                 </div>
 
-                <div data-evo-guide-target="empresa-selector" className="flex items-center gap-2 w-full sm:w-auto">
+                <div data-evo-guide-target="empresa-selector" className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                  <TableSearchInput
+                    value={pesquisaMatriz}
+                    onChange={setPesquisaMatriz}
+                    placeholder="Pesquisar NIF, empresa, ID ou estado..."
+                    count={linhasMatriz.length}
+                    total={entidadesCombobox.length}
+                    className="w-full sm:w-56 md:w-64"
+                    title="Pesquisa universal em NIF, nome, código/ID e estado da entidade"
+                  />
+
                   <EmpresaSelectorCombobox
                     entidades={entidadesCombobox}
                     value={nifMatrizFiltro}

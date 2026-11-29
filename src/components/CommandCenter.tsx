@@ -51,6 +51,8 @@ import {
 } from '../lib/localFsBridge';
 import { EmpresaSelectorCombobox } from './EmpresaSelectorCombobox';
 import { AssistenteImportacaoPanel } from './AssistenteImportacaoPanel';
+import { TableSearchInput } from './ui/TableSearchInput';
+import { matchesUniversalSearch } from '../lib/tableSearch';
 
 interface Entidade {
   id: string;
@@ -403,6 +405,7 @@ export default function CommandCenter({
   const [matriz, setMatriz] = useState<Record<string, DadosEmpresaMatriz>>({});
   const [senhasInvalidas, setSenhasInvalidas] = useState<Record<string, string>>({});
   const [entidades2fa, setEntidades2fa] = useState<Record<string, Entidade2faInfo>>({});
+  const [pesquisaTabela, setPesquisaTabela] = useState<string>('');
   const [carregandoMatriz, setCarregandoMatriz] = useState<boolean>(false);
   
   // Ordenação das colunas da tabela
@@ -1511,9 +1514,25 @@ export default function CommandCenter({
   // Filtragem e Ordenação Inteligente com Salto de Jobs Ativos para o Topo
   const entidadesFiltradasEOrdenadas = useMemo(() => {
     const filtradas = entidades.filter(e => {
-      if (!nifFiltroEmpresa) return true;
       const nif = (e.nif || e.nif_cc || '').trim();
-      return nif === nifFiltroEmpresa;
+      if (nifFiltroEmpresa && nif !== nifFiltroEmpresa) return false;
+      if (pesquisaTabela.trim()) {
+        const st = getEntityStatusInfo(e);
+        const info2fa = entidades2fa[nif];
+        return matchesUniversalSearch(pesquisaTabela, [
+          nif,
+          e.nomecli,
+          e.cod,
+          e.id,
+          st.label,
+          st.detail,
+          senhasInvalidas[nif],
+          info2fa?.estado === 'sms_autorizado' ? 'sms 2fa ativo autorizado' : info2fa?.estado,
+          info2fa?.detalhe,
+          syncStatus[e.id],
+        ]);
+      }
+      return true;
     });
 
     return [...filtradas].sort((a, b) => {
@@ -1562,7 +1581,7 @@ export default function CommandCenter({
 
       return sortDir === 'asc' ? comp : -comp;
     });
-  }, [entidades, nifFiltroEmpresa, matriz, estimativasVolume, senhasInvalidas, entidades2fa, activeJobs, syncStatus, entidadeErros, sortCol, sortDir, batchSyncIds]);
+  }, [entidades, nifFiltroEmpresa, pesquisaTabela, matriz, estimativasVolume, senhasInvalidas, entidades2fa, activeJobs, syncStatus, entidadeErros, sortCol, sortDir, batchSyncIds]);
 
   // Totais agregados calculados para a barra de rodapé e contadores mensais
   const { totalGeralDocs, totaisPorMes } = useMemo(() => {
@@ -2275,7 +2294,17 @@ export default function CommandCenter({
                 </button>
               </div>
 
-              <div data-evo-guide-target="empresa-selector" className="flex items-center gap-2 w-full sm:w-auto">
+              <div data-evo-guide-target="empresa-selector" className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <TableSearchInput
+                  value={pesquisaTabela}
+                  onChange={setPesquisaTabela}
+                  placeholder="Pesquisar NIF, empresa, ID ou estado..."
+                  count={entidadesFiltradasEOrdenadas.length}
+                  total={entidades.length}
+                  className="w-full sm:w-56 md:w-64"
+                  title="Pesquisa universal em NIF, nome, código/ID e estado da entidade"
+                />
+
                 <EmpresaSelectorCombobox
                   entidades={entidades}
                   value={nifFiltroEmpresa}

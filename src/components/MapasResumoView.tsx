@@ -32,6 +32,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { EmpresaSelectorCombobox } from './EmpresaSelectorCombobox';
+import { matchesUniversalSearch } from '../lib/tableSearch';
 import { AssistenteImportacaoPanel } from './AssistenteImportacaoPanel';
 import {
   obterResumoDestinosConfigurados,
@@ -848,12 +849,18 @@ export function MapasResumoView({
       if (filtroDiaSemana && d.dia_semana !== filtroDiaSemana) return false;
       if (filtroContraparteNif && d.contraparte_nif !== filtroContraparteNif) return false;
       if (q) {
-        const hit =
-          d.contraparte_nif.toLowerCase().includes(q) ||
-          d.contraparte_nome.toLowerCase().includes(q) ||
-          d.n_fatura.toLowerCase().includes(q) ||
-          d.atcud.toLowerCase().includes(q) ||
-          d.tipo_doc.toLowerCase().includes(q);
+        const hit = matchesUniversalSearch(pesquisa, [
+          d.contraparte_nif,
+          d.contraparte_nome,
+          d.n_fatura,
+          d.atcud,
+          d.tipo_doc,
+          d.data_emissao,
+          d.setor_atividade,
+          d.docs_trabalho,
+          d.situacao,
+          d.total_liquido ? d.total_liquido.toFixed(2) : '',
+        ]);
         if (!hit) return false;
       }
       return true;
@@ -1173,12 +1180,22 @@ export function MapasResumoView({
       if (filtroSituacaoIRS === 'anulados' && !isAnulado) return false;
 
       if (q) {
-        const nifCp = (rv.contraparte_nif || rv.nif_emit || '').toLowerCase();
-        const nomeCp = (rv.contraparte_nome || rv.nome_emit || '').toLowerCase();
-        const numDoc = (rv.n_documento || '').toLowerCase();
-        if (!nifCp.includes(q) && !nomeCp.includes(q) && !numDoc.includes(q)) {
-          return false;
-        }
+        const hit = matchesUniversalSearch(pesquisa, [
+          rv.contraparte_nif,
+          rv.nif_emit,
+          rv.contraparte_nome,
+          rv.nome_emit,
+          rv.n_documento,
+          rv.atcud,
+          rv.tipo_doc,
+          rv.categoria,
+          rv.situacao,
+          rv.dta_emissao,
+          rv.nome_cliente,
+          rv.valor_base ? rv.valor_base.toFixed(2) : '',
+          rv.valor_irs ? rv.valor_irs.toFixed(2) : '',
+        ]);
+        if (!hit) return false;
       }
       return true;
     });

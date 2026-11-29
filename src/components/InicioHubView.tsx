@@ -33,6 +33,8 @@ import {
   PlatformFaqModal,
   type FaqCategory,
 } from './PlatformFaqModal';
+import { TableSearchInput } from './ui/TableSearchInput';
+import { matchesUniversalSearch } from '../lib/tableSearch';
 
 interface StartHubNotification {
   id: string;
@@ -155,6 +157,8 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
   const [entidadesRows, setEntidadesRows] = useState<EntidadeResumoRow[]>([]);
   const [entidadesLoading, setEntidadesLoading] = useState<boolean>(false);
   const [entidadeFiltro, setEntidadeFiltro] = useState<'TODAS' | 'PENDENTES'>('TODAS');
+  const [pesquisaEntidadesHub, setPesquisaEntidadesHub] = useState<string>('');
+  const [pesquisaFeedback, setPesquisaFeedback] = useState<string>('');
   const [entSortKey, setEntSortKey] = useState<EntidadeSortKey>('nomecli');
   const [entSortDir, setEntSortDir] = useState<'asc' | 'desc'>('asc');
 
@@ -296,7 +300,18 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
   };
 
   const sortedEntidades = useMemo(() => {
-    const filtered = entidadesRows.filter((r) => (entidadeFiltro === 'PENDENTES' ? r.pendente : true));
+    const filtered = entidadesRows.filter((r) => {
+      if (entidadeFiltro === 'PENDENTES' && !r.pendente) return false;
+      if (pesquisaEntidadesHub.trim()) {
+        return matchesUniversalSearch(pesquisaEntidadesHub, [
+          r.nif,
+          r.nomecli,
+          r.temCredenciais ? 'configuradas ok' : 'em falta sem senha',
+          r.pendente ? 'por recolher pendente' : 'sincronizado concluido',
+        ]);
+      }
+      return true;
+    });
     filtered.sort((a, b) => {
       let cmp = 0;
       if (entSortKey === 'nomecli') cmp = a.nomecli.localeCompare(b.nomecli, 'pt');
@@ -306,7 +321,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
       return entSortDir === 'asc' ? cmp : -cmp;
     });
     return filtered;
-  }, [entidadesRows, entidadeFiltro, entSortKey, entSortDir]);
+  }, [entidadesRows, entidadeFiltro, pesquisaEntidadesHub, entSortKey, entSortDir]);
 
   const unifiedFeedbackHistory = useMemo(() => {
     const items = [
@@ -326,7 +341,15 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
         resumo: rep.subject,
         estado: rep.pediu_contacto ? 'Apoio Solicitado' : rep.status,
       })),
-    ];
+    ].filter((item) =>
+      matchesUniversalSearch(pesquisaFeedback, [
+        item.data,
+        item.versao,
+        item.tipo,
+        item.resumo,
+        item.estado,
+      ])
+    );
     items.sort((a, b) => {
       let cmp = 0;
       if (fbSortKey === 'data') cmp = (a.data || '').localeCompare(b.data || '');
@@ -337,7 +360,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
       return fbSortDir === 'asc' ? cmp : -cmp;
     });
     return items;
-  }, [ratingHistory, logicReports, fbSortKey, fbSortDir]);
+  }, [ratingHistory, logicReports, pesquisaFeedback, fbSortKey, fbSortDir]);
 
   const filteredNotifications = useMemo(() => {
     if (feedFilter === 'all') return notifications;
@@ -896,6 +919,14 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                <TableSearchInput
+                  value={pesquisaEntidadesHub}
+                  onChange={setPesquisaEntidadesHub}
+                  placeholder="Pesquisar NIF, empresa ou estado..."
+                  count={sortedEntidades.length}
+                  total={entidadesRows.length}
+                  className="w-44 sm:w-52"
+                />
                 <button
                   type="button"
                   onClick={() => setEntidadeFiltro('TODAS')}
@@ -1223,7 +1254,15 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                 </div>
               </form>
             ) : (
-              <div className="p-3 overflow-x-auto">
+              <div className="p-3 space-y-2 overflow-x-auto">
+                <div className="flex justify-end">
+                  <TableSearchInput
+                    value={pesquisaFeedback}
+                    onChange={setPesquisaFeedback}
+                    placeholder="Pesquisar data, versão, tipo ou estado..."
+                    className="w-full sm:w-72"
+                  />
+                </div>
                 <table className="w-full text-left border-collapse text-xs font-mono">
                   <thead className="bg-slate-100 dark:bg-[#132233] border-b border-slate-300 dark:border-[#222f3e] text-[10px]">
                     <tr>
