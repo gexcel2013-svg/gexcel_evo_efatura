@@ -443,7 +443,7 @@ if sys.platform != "win32":
         pass
 
 API_VERSION = os.environ.get("GEXCEL_EFATURA_VERSION", "4.2.30")
-BUILD_NUMBER = 67
+BUILD_NUMBER = 68
 _PROCESS_BOOT_STR = datetime.now().strftime("%d/%m %H:%M")
 _PROCESS_BOOT_SHORT = datetime.now().strftime("%H:%M")
 _PROCESS_MODE = "EXE" if getattr(sys, "frozen", False) else "DEV"
@@ -586,9 +586,11 @@ async def add_pna_headers(request: Request, call_next):
     is_dev_user = False
 
     is_sms_status_with_token = (
-        req_path == "/api/sms-bridge/status" and bool((request.query_params.get("token") or "").strip())
+        req_path in ("/api/sms-bridge/status", "/api/sms-bridge/consume")
+        and bool((request.query_params.get("token") or "").strip())
     )
-    if is_cloud and req_path.startswith("/api/") and req_path not in _CLOUD_PUBLIC_API_PATHS and not is_sms_status_with_token:
+    is_internal_localhost = req_path.startswith("/api/internal/")
+    if is_cloud and req_path.startswith("/api/") and req_path not in _CLOUD_PUBLIC_API_PATHS and not is_sms_status_with_token and not is_internal_localhost:
         raw_tok = _extract_token_from_request(request, request.query_params.get("token", ""))
         auth_user = await asyncio.to_thread(_validar_token_cloud_cached, request, raw_tok)
         if not auth_user:
@@ -5316,6 +5318,21 @@ def api_sms_bridge_status(token: Optional[str] = None):
     return sms_2fa_bridge.get_bridge_status_for_tenant(tenant_key)
 
 
+@app.get("/api/sms-bridge/consume")
+def api_sms_bridge_consume(
+    token: str,
+    portal: str = "QUALQUER",
+    min_ts: Optional[float] = None,
+):
+    """Consome (lê e apaga imediatamente da RAM) o último código OTP 2FA deste token HMAC."""
+    status_code, payload = sms_2fa_bridge.consume_latest_otp_by_token(
+        token_provided=token,
+        portal=portal,
+        min_timestamp=min_ts,
+    )
+    return JSONResponse(status_code=status_code, content=payload)
+
+
 @app.post("/api/sms-bridge/webhook")
 @app.get("/api/sms-bridge/webhook")
 async def api_sms_bridge_webhook(
@@ -5405,6 +5422,155 @@ def api_sms_bridge_teste():
     tenant_key = _obter_tenant_key_sms_atual()
     status_code, payload = sms_2fa_bridge.push_simulated_test(tenant_key)
     return JSONResponse(status_code=status_code, content=payload)
+
+
+def _require_localhost_internal(request: Request) -> None:
+    """Restringe estritamente os endpoints internos de partilha 2FA ao loopback local (sem proxy externo)."""
+    if request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip"):
+        raise HTTPException(status_code=403, detail="Acesso interno restrito a localhost.")
+    client_host = (request.client.host if request.client else "").strip().lower()
+    if client_host not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(status_code=403, detail="Acesso interno restrito a localhost.")
+
+
+def _listar_workspaces_do_tenant(tenant_tag: str, ws_id: str = "") -> List[str]:
+    """Lista workspaces do mesmo tenant_tag (mais recente primeiro), sem nunca cruzar tenants."""
+    out: List[str] = []
+    seen = set()
+    ws_clean = workspace_context.sanitize_ws_id(ws_id) if str(ws_id or "").strip() else ""
+    if ws_clean and ws_clean != "unlinked_empty":
+        seen.add(ws_clean)
+        out.append(ws_clean)
+    tag = str(tenant_tag or "").strip().lower()
+    if re.fullmatch(r"[0-9a-f]{12}", tag):
+        prefix = f"ws_{tag}_"
+        try:
+            base_dir = workspace_context._TMP_BASE_DIR
+            if base_dir.is_dir():
+                cands = [
+                    p for p in base_dir.iterdir()
+                    if p.is_dir() and p.name.startswith(prefix)
+                ]
+                cands.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+                for p in cands:
+                    if p.name not in seen:
+                        seen.add(p.name)
+                        out.append(p.name)
+        except Exception:
+            pass
+    return out
+
+
+@app.get("/api/internal/2fa-policy/{nif}")
+def api_internal_2fa_policy(
+    request: Request,
+    nif: str,
+    ws_id: str = "",
+    tenant_tag: str = "",
+):
+    """Consulta partilhada (localhost-only) da política 2FA do NIF para o mesmo tenant."""
+    _require_localhost_internal(request)
+    nif_clean = re.sub(r"[^0-9]", "", str(nif or "")).strip()[:9]
+    if not nif_clean:
+        return {"ok": True, "nif": "", "estado": "", "detalhe": "", "ws_origem": ""}
+
+    candidatos = _listar_workspaces_do_tenant(tenant_tag, ws_id)
+    estado_final, det_final, ws_final = "", "", ""
+    if candidatos:
+        for cand_ws in candidatos:
+            tok = workspace_context.set_current_ws_id(cand_ws)
+            try:
+                est, det = pb_client.verificar_estado_2fa_nif(nif_clean)
+            finally:
+                workspace_context.reset_current_ws_id(tok)
+            if est == "sms_autorizado":
+                return {
+                    "ok": True,
+                    "nif": nif_clean,
+                    "estado": "sms_autorizado",
+                    "detalhe": det,
+                    "ws_origem": cand_ws,
+                }
+            if est == "bloqueado_2fa" and not estado_final:
+                estado_final, det_final, ws_final = est, det, cand_ws
+    else:
+        est, det = pb_client.verificar_estado_2fa_nif(nif_clean)
+        estado_final, det_final = est, det
+
+    return {
+        "ok": True,
+        "nif": nif_clean,
+        "estado": estado_final,
+        "detalhe": det_final,
+        "ws_origem": ws_final,
+    }
+
+
+@app.post("/api/internal/2fa-policy/{nif}/block")
+async def api_internal_2fa_policy_block(request: Request, nif: str):
+    """Regista bloqueio preventivo 2FA (localhost-only) sem nunca sobrescrever sms_autorizado."""
+    _require_localhost_internal(request)
+    nif_clean = re.sub(r"[^0-9]", "", str(nif or "")).strip()[:9]
+    if not nif_clean:
+        return {"ok": False, "erro": "NIF inválido."}
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            body = {}
+    except Exception:
+        body = {}
+    ws_id = str(body.get("ws_id") or "").strip()
+    tenant_tag = str(body.get("tenant_tag") or "").strip()
+    detalhe = str(body.get("detalhe") or "").strip()
+
+    candidatos = _listar_workspaces_do_tenant(tenant_tag, ws_id)
+    if candidatos:
+        tok = workspace_context.set_current_ws_id(candidatos[0])
+        try:
+            pb_client.registar_bloqueio_2fa_nif(nif_clean, detalhe)
+        finally:
+            workspace_context.reset_current_ws_id(tok)
+    else:
+        pb_client.registar_bloqueio_2fa_nif(nif_clean, detalhe)
+    return {"ok": True, "nif": nif_clean}
+
+
+@app.post("/api/internal/sms-bridge/wait")
+async def api_internal_sms_bridge_wait(request: Request):
+    """Aguarda e consome código SMS 2FA em RAM efêmera (localhost-only, isolado por tenant)."""
+    _require_localhost_internal(request)
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            body = {}
+    except Exception:
+        body = {}
+
+    ws_id = str(body.get("ws_id") or "").strip()
+    tenant_tag = str(body.get("tenant_tag") or "").strip()
+    portal = str(body.get("portal") or "AT").strip().upper() or "AT"
+    try:
+        timeout_sec = min(180, max(5, int(body.get("timeout_sec") or 120)))
+    except Exception:
+        timeout_sec = 120
+    min_ts_raw = body.get("min_timestamp")
+    min_timestamp = float(min_ts_raw) if min_ts_raw is not None else None
+
+    ws_candidates = _listar_workspaces_do_tenant(tenant_tag, ws_id)
+    bucket_ids = sms_2fa_bridge.get_bucket_ids_for_tenant_tag(tenant_tag, extra_tenant_keys=ws_candidates)
+    if not bucket_ids and ws_id:
+        bucket_ids = [sms_2fa_bridge.get_tenant_bucket_id(ws_id)]
+    if not bucket_ids:
+        bucket_ids = [sms_2fa_bridge.get_tenant_bucket_id("default")]
+
+    codigo = await asyncio.to_thread(
+        sms_2fa_bridge.wait_for_sms_otp_for_buckets,
+        bucket_ids,
+        portal,
+        timeout_sec,
+        min_timestamp,
+    )
+    return {"ok": True, "codigo": codigo}
 
 @app.post("/api/base-dados/limpar")
 def api_limpar_base_dados(

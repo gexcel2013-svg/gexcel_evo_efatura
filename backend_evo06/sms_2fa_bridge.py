@@ -24,9 +24,10 @@ OTP_TTL_SECONDS = 300  # 5 minutos máx. em RAM
 
 ALLOWED_CONTEXT_KEYWORDS = (
     "at", "finanças", "financas", "tributária", "tributaria", "portaldasfinancas",
-    "acesso.gov", "código", "codigo", "code", "otp", "pin", "chave", "autoriza",
+    "acesso.gov", "acesso", "código", "codigo", "code", "cod.", "cod. aut", "otp", "pin", "chave", "autoriza",
     "autentica", "verifica", "segurança", "seguranca", "fator", "factor",
-    "montepio", "net24", "banco", "3d secure", "segurança social", "seguranca social",
+    "montepio", "net24", "crédito agrícola", "credito agricola", "ca online",
+    "novo banco", "novobanco", "banco", "3d secure", "segurança social", "seguranca social",
     "login", "sessão", "sessao", "teste", "gexcel", "evogex",
 )
 
@@ -34,6 +35,82 @@ _SECRET_LOCK = threading.Lock()
 _CACHED_SERVER_SECRET: Optional[bytes] = None
 _VAULT_LOCK = threading.Lock()
 _RAM_BUCKETS: Dict[str, List[Dict]] = {}
+_TAG_TO_BUCKETS: Dict[str, set] = {}
+_TAG_MAP_LOADED = False
+_TAG_MAP_FILE = Path(__file__).resolve().parent / ".sms_tenant_tags.json"
+_WS_TAG_RE = re.compile(r"^ws_([0-9a-f]{12})_", re.IGNORECASE)
+
+
+def _load_tag_map_locked() -> None:
+    global _TAG_MAP_LOADED
+    if _TAG_MAP_LOADED:
+        return
+    _TAG_MAP_LOADED = True
+    try:
+        if _TAG_MAP_FILE.is_file():
+            data = json.loads(_TAG_MAP_FILE.read_text(encoding="utf-8", errors="ignore"))
+            if isinstance(data, dict):
+                for tag_k, b_list in data.items():
+                    t_clean = str(tag_k or "").strip().lower()
+                    if re.fullmatch(r"[0-9a-f]{12}", t_clean) and isinstance(b_list, list):
+                        _TAG_TO_BUCKETS.setdefault(t_clean, set()).update(
+                            str(b).strip().upper() for b in b_list if re.fullmatch(r"[0-9A-F]{10}", str(b or "").strip().upper())
+                        )
+    except Exception:
+        pass
+
+
+def _save_tag_map_locked() -> None:
+    try:
+        payload = {k: sorted(v) for k, v in _TAG_TO_BUCKETS.items() if v}
+        _TAG_MAP_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        try:
+            os.chmod(_TAG_MAP_FILE, 0o600)
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+def _registar_tenant_key_tag(tenant_key: str) -> str:
+    clean = str(tenant_key or "default").strip() or "default"
+    bucket_id = get_tenant_bucket_id(clean)
+    m = _WS_TAG_RE.match(clean)
+    if m:
+        tag = m.group(1).lower()
+        with _VAULT_LOCK:
+            _load_tag_map_locked()
+            s = _TAG_TO_BUCKETS.setdefault(tag, set())
+            if bucket_id not in s:
+                s.add(bucket_id)
+                _save_tag_map_locked()
+    return bucket_id
+
+
+def get_bucket_ids_for_tenant_tag(
+    tenant_tag: str,
+    extra_tenant_keys: Optional[List[str]] = None,
+) -> List[str]:
+    """Devolve todos os bucket_ids pertencentes ao mesmo tenant_tag (sem nunca cruzar tenants)."""
+    out: List[str] = []
+    seen = set()
+    for tk in (extra_tenant_keys or []):
+        s_tk = str(tk or "").strip()
+        if not s_tk:
+            continue
+        bid = _registar_tenant_key_tag(s_tk)
+        if bid not in seen:
+            seen.add(bid)
+            out.append(bid)
+    tag = str(tenant_tag or "").strip().lower()
+    if re.fullmatch(r"[0-9a-f]{12}", tag):
+        with _VAULT_LOCK:
+            _load_tag_map_locked()
+            for bid in sorted(_TAG_TO_BUCKETS.get(tag, set())):
+                if bid not in seen:
+                    seen.add(bid)
+                    out.append(bid)
+    return out
 
 
 def _get_server_secret() -> bytes:
@@ -77,7 +154,7 @@ def get_tenant_bucket_id(tenant_key: str) -> str:
 
 def get_tenant_webhook_token(tenant_key: str) -> str:
     """Gera o token HTTPS HMAC determinístico exclusivo de um workspace/tenant."""
-    tid = get_tenant_bucket_id(tenant_key)
+    tid = _registar_tenant_key_tag(tenant_key)
     sig = hmac.new(_get_server_secret(), tid.encode("utf-8"), hashlib.sha256).hexdigest()[:12].upper()
     return f"GX2FA-{tid}-{sig}"
 
@@ -124,6 +201,10 @@ def detect_portal_from_sms(sender: str, text: str) -> str:
         return "AT"
     if "segurança social" in combined or "seguranca social" in combined or "ssd" in combined:
         return "SSD"
+    if any(k in combined for k in ("crédito agrícola", "credito agricola", "ca online", "cod. aut")):
+        return "CA"
+    if any(k in combined for k in ("novo banco", "novobanco", "nbnet")):
+        return "NOVOBANCO"
     if "montepio" in combined or "net24" in combined:
         return "MONTEPIO"
     if "teste" in combined:
@@ -137,6 +218,10 @@ def extract_otp_code(text: str) -> Optional[str]:
     """Extrai o código numérico de autenticação (4 a 8 dígitos), priorizando 6 dígitos."""
     if not text:
         return None
+    m_ca = re.search(r"Cod\.?\s*Aut\.?[:\s]*(\d{6})", text, re.IGNORECASE)
+    if m_ca:
+        return m_ca.group(1)
+
     cleaned = re.sub(r"\+?\d{9,15}", " ", text)
     cleaned = re.sub(r"\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b", " ", cleaned)
     cleaned = re.sub(r"\b\d{1,2}:\d{2}(?::\d{2})?\b", " ", cleaned)
@@ -248,7 +333,53 @@ def _portal_matches(item_portal: str, target_portal: str) -> bool:
         return ip in ("TESTE", "GERAL", "AT")
     if tp in ("AT", "EFATURA"):
         return ip in ("AT", "GERAL")
+    if tp in ("CA", "NOVOBANCO", "BANCO"):
+        return ip in (tp, "BANCO", "GERAL")
     return ip in (tp, "GERAL")
+
+
+def consume_latest_otp_by_token(
+    token_provided: str,
+    portal: str = "QUALQUER",
+    min_timestamp: Optional[float] = None,
+) -> Tuple[int, Dict]:
+    """
+    Valida o token HMAC do tenant e consome (lê e apaga imediatamente da RAM)
+    o código OTP mais recente compatível com `portal`.
+    """
+    bucket_id = validate_webhook_token(token_provided)
+    if not bucket_id:
+        return 401, {"ok": False, "erro": "Token de autorização inválido."}
+
+    now_ts = time.time()
+    cutoff_ts = min_timestamp if (min_timestamp is not None and min_timestamp > 0) else (now_ts - OTP_TTL_SECONDS)
+    target_portal = (portal or "QUALQUER").upper().strip()
+
+    with _VAULT_LOCK:
+        _purge_expired_locked(bucket_id, now_ts)
+        items = _RAM_BUCKETS.get(bucket_id, [])
+        for item in reversed(items):
+            if item.get("consumed"):
+                continue
+            if item["timestamp"] < cutoff_ts:
+                continue
+            if _portal_matches(item["portal"], target_portal):
+                code = item["codigo"]
+                item_portal = item["portal"]
+                item_ts = item["timestamp"]
+                for other in items:
+                    if other.get("codigo") == code:
+                        other["consumed"] = True
+                _purge_expired_locked(bucket_id, now_ts)
+                return 200, {
+                    "ok": True,
+                    "found": True,
+                    "codigo": code,
+                    "portal": item_portal,
+                    "timestamp": item_ts,
+                }
+
+    return 200, {"ok": True, "found": False}
 
 
 def get_bridge_status_by_bucket(bucket_id: str) -> Dict:
@@ -278,7 +409,7 @@ def get_bridge_status_by_bucket(bucket_id: str) -> Dict:
 
 
 def get_bridge_status_for_tenant(tenant_key: str) -> Dict:
-    bucket_id = get_tenant_bucket_id(tenant_key)
+    bucket_id = _registar_tenant_key_tag(tenant_key)
     st = get_bridge_status_by_bucket(bucket_id)
     st["token"] = get_tenant_webhook_token(tenant_key)
     return st
@@ -287,6 +418,46 @@ def get_bridge_status_for_tenant(tenant_key: str) -> Dict:
 def push_simulated_test(tenant_key: str) -> Tuple[int, Dict]:
     token = get_tenant_webhook_token(tenant_key)
     return receive_sms_webhook(token, "Codigo de teste evoGex SMS 2FA: 123456", sender="evoGex-Teste")
+
+
+def wait_for_sms_otp_for_buckets(
+    bucket_ids: List[str],
+    portal: str = "AT",
+    timeout_sec: int = 120,
+    min_timestamp: Optional[float] = None,
+) -> Optional[str]:
+    """
+    Aguarda em tempo real pela chegada de um código SMS na RAM efêmera de qualquer
+    bucket pertencente ao mesmo tenant/workspace, devolve o código e apaga-o da memória.
+    """
+    clean_buckets = list(dict.fromkeys(str(b or "").strip().upper() for b in (bucket_ids or []) if str(b or "").strip()))
+    if not clean_buckets:
+        return None
+    target_portal = (portal or "AT").upper()
+    start_wait = time.time()
+    cutoff_ts = min_timestamp if min_timestamp is not None else (start_wait - 15.0)
+
+    while (time.time() - start_wait) < timeout_sec:
+        now_ts = time.time()
+        with _VAULT_LOCK:
+            for bid in clean_buckets:
+                _purge_expired_locked(bid, now_ts)
+                items = _RAM_BUCKETS.get(bid, [])
+                for item in reversed(items):
+                    if item.get("consumed"):
+                        continue
+                    if item["timestamp"] < cutoff_ts:
+                        continue
+                    if _portal_matches(item["portal"], target_portal):
+                        code = item["codigo"]
+                        for b_purge in clean_buckets:
+                            for other in _RAM_BUCKETS.get(b_purge, []):
+                                if other.get("codigo") == code:
+                                    other["consumed"] = True
+                            _purge_expired_locked(b_purge, now_ts)
+                        return code
+        time.sleep(0.4)
+    return None
 
 
 def wait_for_sms_otp_for_tenant(
@@ -299,30 +470,13 @@ def wait_for_sms_otp_for_tenant(
     Aguarda em tempo real pela chegada de um código SMS na RAM efêmera deste tenant/workspace,
     devolve o código e apaga-o imediatamente da memória.
     """
-    bucket_id = get_tenant_bucket_id(tenant_key)
-    target_portal = (portal or "AT").upper()
-    start_wait = time.time()
-    cutoff_ts = min_timestamp if min_timestamp is not None else (start_wait - 15.0)
-
-    while (time.time() - start_wait) < timeout_sec:
-        now_ts = time.time()
-        with _VAULT_LOCK:
-            _purge_expired_locked(bucket_id, now_ts)
-            items = _RAM_BUCKETS.get(bucket_id, [])
-            for item in reversed(items):
-                if item.get("consumed"):
-                    continue
-                if item["timestamp"] < cutoff_ts:
-                    continue
-                if _portal_matches(item["portal"], target_portal):
-                    code = item["codigo"]
-                    for other in items:
-                        if other.get("codigo") == code:
-                            other["consumed"] = True
-                    _purge_expired_locked(bucket_id, now_ts)
-                    return code
-        time.sleep(0.4)
-    return None
+    bucket_id = _registar_tenant_key_tag(tenant_key)
+    return wait_for_sms_otp_for_buckets(
+        [bucket_id],
+        portal=portal,
+        timeout_sec=timeout_sec,
+        min_timestamp=min_timestamp,
+    )
 
 
 def _build_qr_svg_fallback(text: str) -> str:
