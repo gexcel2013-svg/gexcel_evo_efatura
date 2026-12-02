@@ -307,7 +307,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Carregar configuração da app a partir da API (:8015)
   const refreshConfig = useCallback(async () => {
     try {
-      const res = await fetch('http://127.0.0.1:8015/api/app/config');
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 4500);
+      const res = await fetch('http://127.0.0.1:8015/api/app/config', { signal: ctrl.signal });
+      window.clearTimeout(timer);
       if (res.ok) {
         const data = await res.json();
         const cfg: AppConfig = data.config;
@@ -373,11 +376,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       setLoading(true);
+      const safetyUnlockTimer = window.setTimeout(() => {
+        if (!cancel) setLoading(false);
+      }, 4000);
       try {
+        const verifyCtrl = new AbortController();
+        const verifyTimer = window.setTimeout(() => verifyCtrl.abort(), 4500);
         const res = await fetch(`/api/auth/verify?token=${encodeURIComponent(savedEvo.token)}&appCodigo=EVO-06`, {
           headers: { Authorization: `Bearer ${savedEvo.token}` },
           cache: 'no-store',
+          signal: verifyCtrl.signal,
         });
+        window.clearTimeout(verifyTimer);
         if (res.status === 401 || res.status === 403) {
           const errData = await res.json().catch(() => null);
           if (res.status === 403 && errData?.code === 'MODULE_ACCESS_DENIED') {
@@ -462,11 +472,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-        await hidratarSessaoIsoladaLocal(true).catch(() => false);
+      if (!cancel) {
+        window.clearTimeout(safetyUnlockTimer);
+        setLoading(false);
       }
-      await refreshConfig();
-      if (!cancel) setLoading(false);
+      if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+        void Promise.race([
+          hidratarSessaoIsoladaLocal(true).catch(() => false),
+          new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 3500)),
+        ]);
+      }
+      void refreshConfig();
     }
 
     validarSessao();
