@@ -67,9 +67,9 @@ function compareSemver(a: string, b: string): number {
 }
 
 function getDefaultDownloadUrl(ch: "dev" | "beta" | "stable"): string {
-  if (ch === "dev") return "https://dev.painel.evogex.com/downloads/dev/evoGex_Conector_Local.zip";
-  if (ch === "beta") return "https://beta.painel.evogex.com/downloads/beta/evoGex_Conector_Local.zip";
-  return "https://painel.evogex.com/downloads/evoGex_Conector_Local.zip";
+  if (ch === "dev") return "https://downloads.evogex.com/dev/evoGex_Conector_Local_Setup.exe";
+  if (ch === "beta") return "https://downloads.evogex.com/beta/evoGex_Conector_Local_Setup.exe";
+  return "https://downloads.evogex.com/evoGex_Conector_Local_Setup.exe";
 }
 
 function getInitialBundleSignature(): string {
@@ -259,8 +259,9 @@ export function EvoVersionWatchBadge({
               const latJson = (await latRes.json().catch(() => null)) as Record<string, unknown> | null;
               if (latJson?.ok && latJson?.version) {
                 latestVer = String(latJson.version).trim();
-                if (latJson.full_zip_url) {
-                  fullZipUrl = String(latJson.full_zip_url);
+                const dlUrl = latJson.installer_url || latJson.full_zip_url;
+                if (dlUrl) {
+                  fullZipUrl = String(dlUrl);
                 }
               }
             }
@@ -674,12 +675,12 @@ export function EvoVersionWatchBadge({
                     ) : (
                       <a
                         href={connector.fullZipUrl}
-                        download
-                        title="Descarregar o instalador atualizado do Conector Local"
+                        download="evoGex_Conector_Local_Setup.exe"
+                        title="Descarregar o instalador oficial assinado (.exe) do Conector Local"
                         className="h-7 px-3 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-mono font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
                       >
                         <Download size={12} />
-                        <span>Descarregar v{connector.latestVersion}</span>
+                        <span>Descarregar Instalador v{connector.latestVersion}</span>
                       </a>
                     )}
                     <button
