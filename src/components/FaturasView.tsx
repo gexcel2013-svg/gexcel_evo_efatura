@@ -1154,7 +1154,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
   const totalPaginas = Math.max(1, Math.ceil(dados.total_linhas / limite));
 
   return (
-    <div className="h-full flex flex-col space-y-3 min-h-0 select-none overflow-y-auto lg:overflow-hidden">
+    <div className="h-full flex flex-col space-y-3 min-h-0 select-none overflow-hidden">
       
       {/* 1. Cabeçalho Oficial evoGex.com */}
       <header className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 shrink-0">
@@ -1697,7 +1697,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
       </div>
 
       {/* 4. Tabela de Detalhe de Linhas de Fatura (Card Principal com Assinatura Canónica EVO) */}
-      <div className="overflow-hidden rounded-md border border-border shadow-xs flex flex-col flex-1 min-h-[380px] md:min-h-0 bg-card text-card-foreground">
+      <div className="overflow-hidden rounded-md border border-border shadow-xs flex flex-col flex-1 min-h-0 bg-card text-card-foreground">
         
         {/* Cabeçalho do Card da Tabela com Assinatura Canónica EVO */}
         <div className="relative evo-card-signature flex flex-wrap justify-between items-center border-b border-border/80 px-4 py-2 bg-card text-card-foreground gap-3 shrink-0 select-none before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
@@ -1909,9 +1909,9 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         </div>
 
         {/* Área de Scroll da Folha de Cálculo / Tabela */}
-        <div className="flex-1 overflow-x-auto overflow-y-auto bg-card">
+        <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto bg-card">
           <table className="w-full text-[11px] text-left whitespace-nowrap bg-card border-collapse">
-            <thead className="bg-slate-200/90 dark:bg-[#0c1724] text-slate-800 dark:text-slate-100 font-semibold sticky top-0 z-20 shadow-xs border-b border-sky-300/40 dark:border-sky-500/30 select-none">
+            <thead className="bg-slate-200 dark:bg-[#0c1724] text-slate-800 dark:text-slate-100 font-semibold sticky top-0 z-20 shadow-xs border-b border-sky-300 dark:border-sky-800 select-none">
               <tr className="font-mono text-[10px] text-slate-700 dark:text-slate-300 uppercase tracking-[0.12em]">
                 {colunasVisiveisConfig.map((col, index) => {
                   const isLast = index === colunasVisiveisConfig.length - 1;

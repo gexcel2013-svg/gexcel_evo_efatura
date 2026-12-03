@@ -1003,7 +1003,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
               ) : (
                 <div className="overflow-x-auto max-h-48 overflow-y-auto rounded border border-slate-300 dark:border-[#222f3e]">
                   <table className="w-full text-left border-collapse text-xs font-mono">
-                    <thead className="bg-slate-100 dark:bg-[#132233] border-b border-slate-300 dark:border-[#222f3e] text-[10px] text-slate-700 dark:text-slate-300 sticky top-0">
+                    <thead className="bg-slate-100 dark:bg-[#132233] border-b border-slate-300 dark:border-[#222f3e] text-[10px] text-slate-700 dark:text-slate-300 sticky top-0 z-20">
                       <tr>
                         <th
                           onClick={() => {
@@ -1263,8 +1263,9 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                     className="w-full sm:w-72"
                   />
                 </div>
+                <div className="overflow-auto max-h-[45vh] rounded border border-slate-300 dark:border-[#222f3e]">
                 <table className="w-full text-left border-collapse text-xs font-mono">
-                  <thead className="bg-slate-100 dark:bg-[#132233] border-b border-slate-300 dark:border-[#222f3e] text-[10px]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233] border-b border-slate-300 dark:border-[#222f3e] text-[10px]">
                     <tr>
                       <th
                         onClick={() => {
@@ -1348,6 +1349,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                     )}
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
           </section>

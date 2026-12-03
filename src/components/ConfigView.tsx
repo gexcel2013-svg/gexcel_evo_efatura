@@ -2224,9 +2224,9 @@ export function ConfigView() {
               />
             </div>
 
-            <div className="overflow-x-auto rounded border border-slate-300 dark:border-[#222f3e]">
-              <table className="w-full text-left text-xs font-mono">
-                <thead className="bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-b border-slate-300 dark:border-[#222f3e] select-none">
+            <div className="overflow-auto max-h-[55vh] rounded border border-slate-300 dark:border-[#222f3e]">
+              <table className="w-full text-left text-xs font-mono border-collapse">
+                <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-b border-slate-300 dark:border-[#222f3e] select-none">
                   <tr>
                     <th onClick={() => handleSortUsers('nome')} className="py-2 px-3 cursor-pointer hover:text-foreground transition">
                       Nome / E-mail {renderSortIndicator('nome')}

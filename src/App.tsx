@@ -742,7 +742,7 @@ function AppContent() {
             </span>
           </div>
         )}
-        <div key={centroKey} className="flex-1 flex flex-col min-h-0 overflow-y-auto md:overflow-hidden">
+        <div key={centroKey} className="flex-1 flex flex-col min-h-0 overflow-hidden">
           {activeTab === 'inicio' ? (
             <InicioHubView
               ano={anoGlobal}

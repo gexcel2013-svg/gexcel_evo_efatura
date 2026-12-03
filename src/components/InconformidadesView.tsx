@@ -526,7 +526,7 @@ export function InconformidadesView({
   };
 
   return (
-    <div className="h-full flex flex-col space-y-3 min-h-0 select-none overflow-y-auto md:overflow-hidden">
+    <div className="h-full flex flex-col space-y-3 min-h-0 select-none overflow-hidden">
       {/* 1. Cabeçalho Executivo evoGex.com */}
       <header className="flex flex-wrap justify-between items-center gap-2 shrink-0">
         <div>
@@ -876,7 +876,7 @@ export function InconformidadesView({
           </div>
 
           {/* 4. Tabela de Documentos Anulados e Inconformidades */}
-          <div className="flex-1 min-h-[380px] md:min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col relative">
+          <div className="flex-1 min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col relative">
         <div className="relative evo-card-signature flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] shrink-0 before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
           <div className="flex items-center flex-wrap gap-2">
             <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">

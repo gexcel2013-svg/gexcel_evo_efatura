@@ -38,6 +38,11 @@ import {
 import { type Entidade2faInfo } from './SmsBridgeCard';
 import { getMotorSource, type MotorSourceType } from '../lib/apiBridge';
 import {
+  formatarUltimaExecucao,
+  formatarUltimaExecucaoCompleta,
+  chaveOrdenacaoExecucao,
+} from '../lib/formatExecucao';
+import {
   isWindowsPath,
   obterResumoDestinosConfigurados,
   abrirPastaNoExploradorNativo,
@@ -80,6 +85,15 @@ interface DadosEmpresaMatriz {
   total_iva_ano: number;
   tem_incompletos?: boolean;
   meses_incompletos?: number[];
+  ultima_execucao?: string;
+  ultimo_modo_execucao?: string;
+}
+
+interface UltimaExecucaoInfo {
+  ultima_execucao?: string;
+  modo?: string;
+  status?: string;
+  detalhe?: string;
 }
 
 function normalizarMatrizEmpresas(raw: Record<string, DadosEmpresaMatriz>): Record<string, DadosEmpresaMatriz> {
@@ -403,6 +417,7 @@ export default function CommandCenter({
 
   // Matriz de dados agregados por ano (NIF -> DadosEmpresaMatriz)
   const [matriz, setMatriz] = useState<Record<string, DadosEmpresaMatriz>>({});
+  const [ultimasExecucoes, setUltimasExecucoes] = useState<Record<string, UltimaExecucaoInfo>>({});
   const [senhasInvalidas, setSenhasInvalidas] = useState<Record<string, string>>({});
   const [entidades2fa, setEntidades2fa] = useState<Record<string, Entidade2faInfo>>({});
   const [pesquisaTabela, setPesquisaTabela] = useState<string>('');
@@ -659,6 +674,7 @@ export default function CommandCenter({
         }
 
         setMatriz(normalizarMatrizEmpresas(empresasRaw));
+        setUltimasExecucoes(data.ultimas_execucoes || {});
         setSenhasInvalidas(data.senhas_invalidas || {});
         setEntidades2fa(data.entidades_2fa || {});
       }
@@ -1492,7 +1508,7 @@ export default function CommandCenter({
       setSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortCol(colKey);
-      if (colKey.startsWith('mes_') || colKey === 'total') {
+      if (colKey.startsWith('mes_') || colKey === 'total' || colKey === 'ultima_execucao') {
         setSortDir('desc');
       } else {
         setSortDir('asc');
@@ -1530,6 +1546,8 @@ export default function CommandCenter({
           info2fa?.estado === 'sms_autorizado' ? 'sms 2fa ativo autorizado' : info2fa?.estado,
           info2fa?.detalhe,
           syncStatus[e.id],
+          formatarUltimaExecucao(ultimasExecucoes[nif]?.ultima_execucao || matriz[nif]?.ultima_execucao),
+          ultimasExecucoes[nif]?.modo === 'segundo_plano' ? 'segundo plano agendado' : '',
         ]);
       }
       return true;
@@ -1577,11 +1595,15 @@ export default function CommandCenter({
         } else {
           comp = (a.nomecli || '').localeCompare(b.nomecli || '');
         }
+      } else if (sortCol === 'ultima_execucao') {
+        const aTs = chaveOrdenacaoExecucao(ultimasExecucoes[aNif]?.ultima_execucao || matriz[aNif]?.ultima_execucao);
+        const bTs = chaveOrdenacaoExecucao(ultimasExecucoes[bNif]?.ultima_execucao || matriz[bNif]?.ultima_execucao);
+        comp = aTs - bTs;
       }
 
       return sortDir === 'asc' ? comp : -comp;
     });
-  }, [entidades, nifFiltroEmpresa, pesquisaTabela, matriz, estimativasVolume, senhasInvalidas, entidades2fa, activeJobs, syncStatus, entidadeErros, sortCol, sortDir, batchSyncIds]);
+  }, [entidades, nifFiltroEmpresa, pesquisaTabela, matriz, ultimasExecucoes, estimativasVolume, senhasInvalidas, entidades2fa, activeJobs, syncStatus, entidadeErros, sortCol, sortDir, batchSyncIds]);
 
   // Totais agregados calculados para a barra de rodapé e contadores mensais
   const { totalGeralDocs, totaisPorMes } = useMemo(() => {
@@ -1904,7 +1926,7 @@ export default function CommandCenter({
   };
 
   return (
-    <div className="h-full flex flex-col space-y-3 min-h-0 overflow-y-auto xl:overflow-hidden">
+    <div className="h-full flex flex-col space-y-3 min-h-0 overflow-hidden">
       
       {/* Cabeçalho Oficial evoGex.com */}
       <header className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 shrink-0">
@@ -2531,12 +2553,12 @@ export default function CommandCenter({
           </div>
 
           {/* A Grande Matriz Anual (100% da largura) */}
-          <div className="flex-1 overflow-hidden rounded-md border border-border shadow-xs flex flex-col min-h-[380px] lg:min-h-0 bg-card text-card-foreground">
+          <div className="flex-1 overflow-hidden rounded-md border border-border shadow-xs flex flex-col min-h-0 bg-card text-card-foreground">
             
             {/* Tabela de Matriz com Rolagem Interna Segura e Fundo Sólido */}
-            <div className="flex-1 overflow-x-auto overflow-y-auto bg-card">
+            <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto bg-card">
             <table className="w-full text-xs text-left whitespace-nowrap bg-card border-collapse">
-              <thead className="bg-slate-200/90 dark:bg-[#0c1724] text-slate-800 dark:text-slate-100 font-semibold sticky top-0 z-20 shadow-xs border-b border-slate-300 dark:border-[#1e2f42] select-none">
+              <thead className="bg-slate-200 dark:bg-[#0c1724] text-slate-800 dark:text-slate-100 font-semibold sticky top-0 z-20 shadow-xs border-b border-slate-300 dark:border-[#1e2f42] select-none">
                 <tr>
                   <th className="py-2 px-1.5 w-7 min-w-[28px] text-center">
                     <input 
@@ -2578,9 +2600,9 @@ export default function CommandCenter({
                         key={m.num} 
                         className={`py-1.5 px-0.5 w-9 min-w-[36px] text-center text-[10px] font-mono uppercase tracking-[0.12em] select-none transition-all relative ${
                           isSelected
-                            ? 'bg-sky-100/90 dark:bg-sky-950/80 text-[#0284c7] dark:text-sky-300 font-bold border-x border-sky-300/80 dark:border-sky-500/50 shadow-2xs'
-                            : 'text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-300/40 dark:hover:bg-muted/40'
-                        } ${isFuturo ? 'opacity-30' : ''}`}
+                            ? 'bg-sky-100 dark:bg-[#0c2640] text-[#0284c7] dark:text-sky-300 font-bold border-x border-sky-300 dark:border-sky-600 shadow-2xs'
+                            : 'text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-300 dark:hover:bg-[#132233]'
+                        } ${isFuturo ? 'opacity-50' : ''}`}
                         title={isFuturo ? 'Mês futuro' : `Mês de ${m.full}${isSelected ? ' (Selecionado para sincronização)' : ''}`}
                       >
                         {isSelected && (
@@ -2621,7 +2643,7 @@ export default function CommandCenter({
 
                   <th 
                     onClick={() => handleSort('total')}
-                    className="py-2 px-1 w-12 min-w-[44px] text-right text-[10px] font-mono font-bold uppercase tracking-[0.12em] bg-slate-300/50 dark:bg-[#0f1d2e] hover:bg-slate-300/70 text-slate-800 dark:text-slate-100 border-x border-slate-300 dark:border-border/60 cursor-pointer select-none transition-colors"
+                    className="py-2 px-1 w-12 min-w-[44px] text-right text-[10px] font-mono font-bold uppercase tracking-[0.12em] bg-slate-300 dark:bg-[#0f1d2e] hover:bg-slate-300 text-slate-800 dark:text-slate-100 border-x border-slate-300 dark:border-border/60 cursor-pointer select-none transition-colors"
                     title="Ordenar pelo Total Anual"
                   >
                     <div className="flex items-center justify-end space-x-1">
@@ -2631,12 +2653,22 @@ export default function CommandCenter({
                   </th>
                   <th 
                     onClick={() => handleSort('status')}
-                    className="py-2 pr-3 pl-2 w-52 lg:w-64 min-w-[180px] lg:min-w-[220px] text-right text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 hover:text-foreground dark:hover:text-white hover:bg-slate-300/60 dark:hover:bg-muted/50 cursor-pointer select-none transition-colors"
+                    className="py-2 pr-3 pl-2 w-52 lg:w-64 min-w-[180px] lg:min-w-[220px] text-right text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 hover:text-foreground dark:hover:text-white hover:bg-slate-300 dark:hover:bg-[#132233] cursor-pointer select-none transition-colors"
                     title="Ordenar por Estado"
                   >
                     <div className="flex items-center justify-end space-x-1">
                       <span>Estado</span>
                       {renderSortIcon('status')}
+                    </div>
+                  </th>
+                  <th
+                    onClick={() => handleSort('ultima_execucao')}
+                    className="py-2 px-2 w-[124px] min-w-[116px] text-center text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 hover:text-foreground dark:hover:text-white hover:bg-slate-300 dark:hover:bg-[#132233] cursor-pointer select-none transition-colors whitespace-nowrap"
+                    title="Ordenar pela Data/Hora da Última Execução (manual ou segundo plano)"
+                  >
+                    <div className="flex items-center justify-center space-x-1">
+                      <span>Última Execução</span>
+                      {renderSortIcon('ultima_execucao')}
                     </div>
                   </th>
                   <th className="py-2 px-2.5 w-[124px] min-w-[124px] text-center text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 whitespace-nowrap lg:sticky lg:right-0 lg:z-30 bg-slate-200 dark:bg-[#0c1724] lg:shadow-[-3px_0_5px_-1px_rgba(0,0,0,0.12)]">
@@ -3131,6 +3163,29 @@ export default function CommandCenter({
                           </span>
                         )}
                       </td>
+                      {(() => {
+                        const execInfo = ultimasExecucoes[nifReal];
+                        const execTs = execInfo?.ultima_execucao || dadosEmpresa?.ultima_execucao;
+                        const execModo = execInfo?.modo || dadosEmpresa?.ultimo_modo_execucao;
+                        const textoCurto = formatarUltimaExecucao(execTs);
+                        return (
+                          <td
+                            className="py-1.5 px-2 text-center font-mono text-[10.5px] text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums"
+                            title={formatarUltimaExecucaoCompleta(execTs, execModo)}
+                          >
+                            <div className="flex flex-col items-center leading-tight">
+                              <span className={textoCurto === '—' ? 'text-slate-400 dark:text-slate-600' : ''}>
+                                {textoCurto}
+                              </span>
+                              {execModo === 'segundo_plano' && textoCurto !== '—' && (
+                                <span className="text-[8.5px] uppercase tracking-wider font-semibold text-[#0284c7] dark:text-sky-400">
+                                  2.º Plano
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                        );
+                      })()}
                       <td
                         onClick={(e) => e.stopPropagation()}
                         className={`py-1.5 px-2 text-center whitespace-nowrap lg:sticky lg:right-0 lg:z-10 lg:shadow-[-3px_0_5px_-1px_rgba(0,0,0,0.08)] ${
@@ -3222,7 +3277,7 @@ export default function CommandCenter({
                 })}
                 {entidadesFiltradasEOrdenadas.length === 0 && (
                   <tr>
-                    <td colSpan={18} className="p-8 text-center text-muted-foreground font-mono text-sm">
+                    <td colSpan={19} className="p-8 text-center text-muted-foreground font-mono text-sm">
                       Nenhuma empresa encontrada para a seleção atual.
                     </td>
                   </tr>
@@ -3232,7 +3287,7 @@ export default function CommandCenter({
           </div>
 
           {/* Rodapé Resumo da Matriz (estilo evoGex.com de alta performance) */}
-          <div className="sticky bottom-0 z-20 bg-muted/95 dark:bg-[#07121c] text-foreground font-mono text-xs border-t-2 border-border shadow-lg select-none px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="sticky bottom-0 z-20 bg-slate-100 dark:bg-[#07121c] text-foreground font-mono text-xs border-t-2 border-border shadow-lg select-none px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center space-x-3 text-muted-foreground text-[11px]">
               <span className="font-semibold text-foreground">
                 Total de Empresas: {entidadesFiltradasEOrdenadas.length}

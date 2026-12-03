@@ -1258,6 +1258,7 @@ _ORDEM_COLUNAS_SQL = {
     "ambito_codigo": "ambito_codigo {dir}, nome_emitente ASC",
     "validado": "validado {dir}, nome_cliente ASC, nome_emitente ASC",
     "estado_submissao": "estado_submissao {dir}, nome_cliente ASC, data_emissao DESC",
+    "ultima_execucao": "COALESCE(NULLIF(submetido_em, ''), updated_at) {dir}, nome_cliente ASC",
 }
 
 
@@ -1324,8 +1325,9 @@ def consultar_pendentes(
             params_base,
         ).fetchall()
 
-        cfg_rows = conn.execute("SELECT nif_cliente, modo_tudo_fora FROM pendentes_entidades_config").fetchall()
+        cfg_rows = conn.execute("SELECT nif_cliente, modo_tudo_fora, ultima_recolha FROM pendentes_entidades_config").fetchall()
         cfg_map = {r["nif_cliente"]: bool(r["modo_tudo_fora"]) for r in cfg_rows}
+        cfg_recolha_map = {r["nif_cliente"]: str(r["ultima_recolha"] or "").strip() for r in cfg_rows}
 
     kpis = {
         "total_pendentes": 0,
@@ -1402,6 +1404,13 @@ def consultar_pendentes(
         d["validado"] = bool(d["validado"])
         d["historico_dividido_setor"] = bool(d["historico_dividido_setor"])
         d["historico_dividido_ambito"] = bool(d["historico_dividido_ambito"])
+        ult_rec_cli = cfg_recolha_map.get(d["nif_cliente"], "")
+        d["ultima_recolha"] = ult_rec_cli
+        d["ultima_execucao"] = max(
+            str(d.get("submetido_em") or "").strip(),
+            str(d.get("updated_at") or "").strip(),
+            ult_rec_cli,
+        )
         docs_out.append(d)
 
     return {

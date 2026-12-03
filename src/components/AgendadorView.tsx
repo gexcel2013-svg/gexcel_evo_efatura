@@ -532,7 +532,7 @@ function AgendadorViewCore({ onApiStatusChange, modoPrivacidade = false }: Agend
   }, [entidades, formPesquisaEntidade]);
 
   return (
-    <div className="h-full flex flex-col space-y-3 min-h-0 select-none overflow-y-auto md:overflow-hidden">
+    <div className="h-full flex flex-col space-y-3 min-h-0 select-none overflow-hidden">
       
       {/* 1. Cabeçalho Oficial evoGex.com */}
       <header className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 shrink-0">
@@ -709,7 +709,7 @@ function AgendadorViewCore({ onApiStatusChange, modoPrivacidade = false }: Agend
       </div>
 
       {/* 4. Lista Principal de Agendamentos (Card Principal Canónico EVO com Assinatura Lateral) */}
-      <div className="overflow-hidden rounded-md border border-border shadow-xs flex flex-col flex-1 min-h-[360px] md:min-h-0 bg-card text-card-foreground">
+      <div className="overflow-hidden rounded-md border border-border shadow-xs flex flex-col flex-1 min-h-0 bg-card text-card-foreground">
         
         {/* Cabeçalho do Card da Tabela com Assinatura Canónica EVO (before:h-5 before:w-0.5) */}
         <div className="relative evo-card-signature flex flex-wrap justify-between items-center border-b border-border/80 px-4 py-2 bg-card text-card-foreground gap-3 shrink-0 select-none before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
@@ -1461,9 +1461,9 @@ function AgendadorViewCore({ onApiStatusChange, modoPrivacidade = false }: Agend
                   <span className="text-xs font-mono">Nenhum registo de execução encontrado.</span>
                 </div>
               ) : (
-                <div className="border border-border/80 dark:border-[#1e344f] rounded-md overflow-hidden">
-                  <table className="w-full text-left text-xs font-mono divide-y divide-border/60">
-                    <thead className="bg-slate-100/90 dark:bg-[#122436] text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border dark:border-[#222f3e]">
+                <div className="border border-border/80 dark:border-[#1e344f] rounded-md overflow-auto max-h-[60vh]">
+                  <table className="w-full text-left text-xs font-mono divide-y divide-border/60 border-collapse">
+                    <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#122436] text-slate-700 dark:text-slate-200 uppercase text-[10px] tracking-wider border-b border-border dark:border-[#222f3e]">
                       <tr>
                         <th className="py-2 px-3">Tarefa</th>
                         <th className="py-2 px-3">Iniciado Em</th>

@@ -39,6 +39,11 @@ import { AssistenteImportacaoPanel } from './AssistenteImportacaoPanel';
 import { TableSearchInput } from './ui/TableSearchInput';
 import { matchesUniversalSearch } from '../lib/tableSearch';
 import {
+  formatarUltimaExecucao,
+  formatarUltimaExecucaoCompleta,
+  chaveOrdenacaoExecucao,
+} from '../lib/formatExecucao';
+import {
   isWindowsPath,
   obterResumoDestinosConfigurados,
   garantirAcessoPastaLocalNoClique,
@@ -93,6 +98,15 @@ interface EmpresaMatrizRV {
   meses_incompletos: number[];
   caminho_xml: string;
   ultima_atualizacao: string;
+  ultima_execucao?: string;
+  ultimo_modo_execucao?: string;
+}
+
+interface UltimaExecucaoRvInfo {
+  ultima_execucao?: string;
+  modo?: string;
+  status?: string;
+  detalhe?: string;
 }
 
 interface DocumentoRVRow {
@@ -191,6 +205,7 @@ export function RecibosVerdesView({
   // Dados de Entidades e Matriz Anual
   const [entidades, setEntidades] = useState<Entidade[]>([]);
   const [matrizEmpresas, setMatrizEmpresas] = useState<Record<string, EmpresaMatrizRV>>({});
+  const [ultimasExecucoesRv, setUltimasExecucoesRv] = useState<Record<string, UltimaExecucaoRvInfo>>({});
   const [senhasInvalidas, setSenhasInvalidas] = useState<Record<string, any>>({});
   const [entidades2fa, setEntidades2fa] = useState<Record<string, Entidade2faInfo>>({});
   const [pesquisaMatriz, setPesquisaMatriz] = useState<string>('');
@@ -372,6 +387,7 @@ export function RecibosVerdesView({
       if (res.ok) {
         const data = await res.json();
         setMatrizEmpresas(data.empresas || {});
+        setUltimasExecucoesRv(data.ultimas_execucoes || {});
         setSenhasInvalidas(data.senhas_invalidas || {});
         setEntidades2fa(data.entidades_2fa || {});
         const resumoLocal = obterResumoDestinosConfigurados();
@@ -832,6 +848,7 @@ export function RecibosVerdesView({
           info2fa?.detalhe,
           job?.mensagem,
           job?.status,
+          formatarUltimaExecucao(ultimasExecucoesRv[ent.nif]?.ultima_execucao || matrizEmpresas[ent.nif]?.ultima_execucao || matrizEmpresas[ent.nif]?.ultima_atualizacao),
         ]);
       }
       return true;
@@ -850,6 +867,11 @@ export function RecibosVerdesView({
       if (sortColMatriz === 'total_baixados_ano') return ((da?.total_baixados_ano || 0) - (db?.total_baixados_ano || 0)) * mult;
       if (sortColMatriz === 'total_base_ano') return ((da?.total_base_ano || 0) - (db?.total_base_ano || 0)) * mult;
       if (sortColMatriz === 'total_docs_ano') return ((da?.total_docs_ano || 0) - (db?.total_docs_ano || 0)) * mult;
+      if (sortColMatriz === 'ultima_execucao') {
+        const ka = chaveOrdenacaoExecucao(ultimasExecucoesRv[a.nif]?.ultima_execucao || da?.ultima_execucao || da?.ultima_atualizacao);
+        const kb = chaveOrdenacaoExecucao(ultimasExecucoesRv[b.nif]?.ultima_execucao || db?.ultima_execucao || db?.ultima_atualizacao);
+        return (ka - kb) * mult;
+      }
 
       if (sortColMatriz.startsWith('mes_')) {
         const mNum = parseInt(sortColMatriz.replace('mes_', ''), 10);
@@ -861,7 +883,7 @@ export function RecibosVerdesView({
     });
 
     return lista;
-  }, [entidades, matrizEmpresas, nifMatrizFiltro, pesquisaMatriz, entidades2fa, senhasInvalidas, jobsPorNif, sortColMatriz, sortDirMatriz, resolverNomeEntidade]);
+  }, [entidades, matrizEmpresas, ultimasExecucoesRv, nifMatrizFiltro, pesquisaMatriz, entidades2fa, senhasInvalidas, jobsPorNif, sortColMatriz, sortDirMatriz, resolverNomeEntidade]);
 
   // Totais Globais da Matriz
   const totaisGlobaisMatriz = useMemo(() => {
@@ -976,7 +998,7 @@ export function RecibosVerdesView({
   };
 
   return (
-    <div className="h-full flex flex-col space-y-3 min-h-0 select-none overflow-y-auto md:overflow-hidden">
+    <div className="h-full flex flex-col space-y-3 min-h-0 select-none overflow-hidden">
       {/* 1. Cabeçalho Executivo evoGex.com */}
       <header className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div>
@@ -1649,8 +1671,8 @@ export function RecibosVerdesView({
             </div>
 
           {/* Grelha Matriz 12 Meses */}
-          <div className="flex-1 min-h-[380px] md:min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col">
-            <div className="flex-1 overflow-auto">
+          <div className="flex-1 min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col">
+            <div className="flex-1 min-h-0 overflow-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 bg-slate-100 dark:bg-[#132233] border-b border-[#d7e0ea] dark:border-[#222f3e] z-20">
                   <tr className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
@@ -1698,6 +1720,13 @@ export function RecibosVerdesView({
                     </th>
                     <th onClick={() => handleSortMatriz('total_base_ano')} className="py-2 px-2.5 text-right cursor-pointer hover:text-[#0284c7] whitespace-nowrap">
                       Base (€) {renderSortIconMatriz('total_base_ano')}
+                    </th>
+                    <th
+                      onClick={() => handleSortMatriz('ultima_execucao')}
+                      title="Ordenar pela Data/Hora da Última Execução"
+                      className="py-2 px-2 text-center cursor-pointer hover:text-[#0284c7] whitespace-nowrap"
+                    >
+                      Última Execução {renderSortIconMatriz('ultima_execucao')}
                     </th>
                     <th className="py-2 px-2.5 text-center whitespace-nowrap">Ações</th>
                   </tr>
@@ -1853,6 +1882,29 @@ export function RecibosVerdesView({
                         <td className="py-1.5 px-2.5 text-right font-bold text-foreground tabular-nums whitespace-nowrap">
                           {dados?.total_base_ano ? `${formatarMoeda(dados.total_base_ano)} €` : '—'}
                         </td>
+                        {(() => {
+                          const execInfo = ultimasExecucoesRv[ent.nif];
+                          const execTs = execInfo?.ultima_execucao || dados?.ultima_execucao || dados?.ultima_atualizacao;
+                          const execModo = execInfo?.modo || dados?.ultimo_modo_execucao;
+                          const textoCurto = formatarUltimaExecucao(execTs);
+                          return (
+                            <td
+                              className="py-1.5 px-2 text-center font-mono text-[10.5px] text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums"
+                              title={formatarUltimaExecucaoCompleta(execTs, execModo)}
+                            >
+                              <div className="flex flex-col items-center leading-tight">
+                                <span className={textoCurto === '—' ? 'text-slate-400 dark:text-slate-600' : ''}>
+                                  {textoCurto}
+                                </span>
+                                {execModo === 'segundo_plano' && textoCurto !== '—' && (
+                                  <span className="text-[8.5px] uppercase tracking-wider font-semibold text-[#0284c7] dark:text-sky-400">
+                                    2.º Plano
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                          );
+                        })()}
                         <td className="py-1.5 px-2 text-center whitespace-nowrap">
                           <div className="inline-grid grid-cols-4 gap-1 items-center justify-items-center w-[108px]">
                             <button
@@ -2207,7 +2259,7 @@ export function RecibosVerdesView({
           </div>
 
           {/* Tabela Detalhada de Recibos Verdes e Rendas */}
-          <div className="flex-1 min-h-[380px] md:min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col">
+          <div className="flex-1 min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col">
             <div className="relative evo-card-signature flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] shrink-0 before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
               <div className="flex items-center flex-wrap gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">

@@ -1,5 +1,9 @@
 import { Fragment, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
+  formatarUltimaExecucao,
+  formatarUltimaExecucaoCompleta,
+} from '../lib/formatExecucao';
+import {
   CheckSquare,
   Calendar,
   ChevronLeft,
@@ -115,6 +119,8 @@ interface DocumentoPendente {
   erro_submissao: string;
   submetido_em: string;
   qtd_fornecedor_cliente: number;
+  ultima_recolha?: string;
+  ultima_execucao?: string;
 }
 
 interface ResumoClientePendente {
@@ -595,7 +601,7 @@ export function PendentesView({
       setSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortCol(col);
-      setSortDir('asc');
+      setSortDir(col === 'ultima_execucao' ? 'desc' : 'asc');
     }
   };
 
@@ -1084,7 +1090,7 @@ export function PendentesView({
   const jobEmExecucao = Boolean(jobAtivo && ['em_progresso', 'iniciado'].includes(jobAtivo.status));
 
   return (
-    <div className="h-full flex flex-col space-y-2.5 min-h-0 select-none overflow-y-auto md:overflow-hidden">
+    <div className="h-full flex flex-col space-y-2.5 min-h-0 select-none overflow-hidden">
       {/* 1. Cabeçalho Executivo e Ações Globais */}
       <header className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div>
@@ -1803,7 +1809,7 @@ export function PendentesView({
       </div>
 
       {/* 5. Tabela Única Contínua Multi-Cliente (Card Principal Evo Grid) */}
-      <div className="flex-1 min-h-[340px] md:min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col relative">
+      <div className="flex-1 min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col relative">
         <div className="relative evo-card-signature flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] shrink-0">
           <div className="flex items-center space-x-2">
             <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
@@ -1920,6 +1926,13 @@ export function PendentesView({
                   >
                     Estado {renderSortIcon('estado_submissao')}
                   </th>
+                  <th
+                    onClick={() => handleSort('ultima_execucao')}
+                    title="Ordenar pela Data/Hora da Última Execução"
+                    className="px-2.5 py-2 text-center cursor-pointer whitespace-nowrap"
+                  >
+                    Última Execução {renderSortIcon('ultima_execucao')}
+                  </th>
                 </tr>
               </thead>
 
@@ -1944,7 +1957,7 @@ export function PendentesView({
                           }}
                           className="bg-[#f0f9ff] dark:bg-[#0a1929] border-y border-sky-300 dark:border-sky-800"
                         >
-                          <td colSpan={10} className="px-3 py-2">
+                          <td colSpan={11} className="px-3 py-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-mono font-bold text-xs text-[#0284c7] dark:text-sky-300">
@@ -2174,6 +2187,12 @@ export function PendentesView({
                               Pendente
                             </span>
                           )}
+                        </td>
+                        <td
+                          className="px-2.5 py-1.5 text-center font-mono text-[10.5px] text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums"
+                          title={formatarUltimaExecucaoCompleta(doc.ultima_execucao || doc.submetido_em || doc.ultima_recolha)}
+                        >
+                          {formatarUltimaExecucao(doc.ultima_execucao || doc.submetido_em || doc.ultima_recolha)}
                         </td>
                       </tr>
                     </Fragment>

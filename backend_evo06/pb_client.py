@@ -1048,6 +1048,20 @@ def init_controlo_db():
             """)
 
             c.execute("""
+            CREATE TABLE IF NOT EXISTS `efatura_ultimas_execucoes` (
+                `nif` TEXT NOT NULL,
+                `processo` TEXT NOT NULL,
+                `ano` INTEGER NOT NULL DEFAULT 0,
+                `ultima_execucao` TEXT NOT NULL DEFAULT '',
+                `modo` TEXT NOT NULL DEFAULT 'manual',
+                `status` TEXT NOT NULL DEFAULT '',
+                `detalhe` TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (`nif`, `processo`, `ano`)
+            );
+            """)
+            c.execute("CREATE INDEX IF NOT EXISTS idx_ult_exec_proc_ano ON efatura_ultimas_execucoes (`processo`, `ano`);")
+
+            c.execute("""
             CREATE TABLE IF NOT EXISTS `efatura_inconformidades` (
                 `id` TEXT PRIMARY KEY,
                 `id_fatura_unico` TEXT NOT NULL,
@@ -3367,10 +3381,101 @@ def recalibrar_controlo_mensal_de_bases_reais(ano: int = None, tipo: str = "ambo
         "meses_recalibrados": meses_corrigidos
     }
 
+def registar_ultima_execucao(nif, processo, ano=0, modo="manual", status="ok", detalhe=""):
+    """
+    Regista de forma persistente em controlo_geral.db a data/hora UTC ISO da última execução
+    (manual ou em segundo plano) para um NIF, processo e ano.
+    """
+    nif_clean = re.sub(r'[^0-9]', '', str(nif or '')).strip()[:9]
+    proc_clean = str(processo or '').strip().lower()
+    if not nif_clean or not proc_clean:
+        return ""
+    init_controlo_db()
+    ts_iso = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    ctrl_db = obter_db_controlo_path()
+    try:
+        with db_connect(ctrl_db, timeout=30) as conn:
+            conn.execute(
+                """
+                INSERT INTO efatura_ultimas_execucoes (nif, processo, ano, ultima_execucao, modo, status, detalhe)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(nif, processo, ano) DO UPDATE SET
+                    ultima_execucao = excluded.ultima_execucao,
+                    modo = excluded.modo,
+                    status = excluded.status,
+                    detalhe = excluded.detalhe
+                """,
+                (
+                    nif_clean,
+                    proc_clean,
+                    int(ano or 0),
+                    ts_iso,
+                    str(modo or "manual").strip(),
+                    str(status or "").strip()[:40],
+                    str(detalhe or "").strip()[:240],
+                ),
+            )
+            conn.commit()
+    except Exception as e:
+        LOGGER.warning(f"Erro ao registar ultima execucao ({nif_clean}, {proc_clean}, {ano}): {e}")
+    return ts_iso
+
+
+def obter_mapa_ultimas_execucoes(processo, ano=None):
+    """
+    Devolve { nif: { ultima_execucao, modo, status, detalhe } } a partir de controlo_geral.db.
+    """
+    proc_clean = str(processo or '').strip().lower()
+    if not proc_clean:
+        return {}
+    init_controlo_db()
+    mapa = {}
+    ctrl_db = obter_db_controlo_path()
+    try:
+        with db_connect(ctrl_db, timeout=30) as conn:
+            c = conn.cursor()
+            if ano is not None:
+                c.execute(
+                    """
+                    SELECT nif, ultima_execucao, modo, status, detalhe
+                    FROM efatura_ultimas_execucoes
+                    WHERE processo = ? AND (ano = ? OR ano = 0)
+                    ORDER BY ultima_execucao ASC
+                    """,
+                    (proc_clean, int(ano)),
+                )
+            else:
+                c.execute(
+                    """
+                    SELECT nif, ultima_execucao, modo, status, detalhe
+                    FROM efatura_ultimas_execucoes
+                    WHERE processo = ?
+                    ORDER BY ultima_execucao ASC
+                    """,
+                    (proc_clean,),
+                )
+            for r_nif, r_ts, r_modo, r_st, r_det in c.fetchall():
+                n_clean = re.sub(r'[^0-9]', '', str(r_nif or '')).strip()[:9]
+                ts_s = str(r_ts or '').strip()
+                if not n_clean or not ts_s:
+                    continue
+                prev = mapa.get(n_clean)
+                if not prev or ts_s >= prev.get("ultima_execucao", ""):
+                    mapa[n_clean] = {
+                        "ultima_execucao": ts_s,
+                        "modo": str(r_modo or "manual"),
+                        "status": str(r_st or ""),
+                        "detalhe": str(r_det or ""),
+                    }
+    except Exception as e:
+        LOGGER.warning(f"Erro ao obter mapa de ultimas execucoes ({proc_clean}, {ano}): {e}")
+    return mapa
+
+
 def obter_controlo_ano(ano, tipo):
     """
     Retorna o mapa de controlo mensal para o ano e tipo lido diretamente de controlo_geral.db:
-    { nif: { mes: { 'total_esperado': int, 'docs_gravados': int, 'total_linhas': int, 'soma_base': float, 'soma_iva': float, 'completo': int } } }
+    { nif: { mes: { 'total_esperado': int, 'docs_gravados': int, 'total_linhas': int, 'soma_base': float, 'soma_iva': float, 'completo': int, 'updated_at': str } } }
     """
     init_controlo_db()
     mapa = {}
@@ -3379,11 +3484,11 @@ def obter_controlo_ano(ano, tipo):
         with sqlite3.connect(ctrl_db, timeout=30) as conn:
             c = conn.cursor()
             c.execute("""
-            SELECT nif, mes, total_esperado, docs_gravados, total_linhas, soma_base, soma_iva, completo
+            SELECT nif, mes, total_esperado, docs_gravados, total_linhas, soma_base, soma_iva, completo, updated_at
             FROM efatura_controlo_mensal
             WHERE ano = ? AND tipo = ?
             """, (int(ano), str(tipo).strip().lower()))
-            for r_nif, r_mes, r_total_esp, r_gravados, r_linhas, r_base, r_iva, r_comp in c.fetchall():
+            for r_nif, r_mes, r_total_esp, r_gravados, r_linhas, r_base, r_iva, r_comp, r_upd in c.fetchall():
                 if not r_nif:
                     continue
                 r_nif_clean = re.sub(r'[^0-9]', '', str(r_nif)).strip()[:9]
@@ -3397,7 +3502,8 @@ def obter_controlo_ano(ano, tipo):
                     "total_linhas": int(r_linhas or 0),
                     "soma_base": float(r_base or 0.0),
                     "soma_iva": float(r_iva or 0.0),
-                    "completo": int(r_comp or 0)
+                    "completo": int(r_comp or 0),
+                    "updated_at": str(r_upd or "").strip(),
                 }
     except Exception as e:
         LOGGER.error(f"Erro ao obter controlo do ano {ano} ({tipo}): {e}")

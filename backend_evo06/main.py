@@ -3977,8 +3977,30 @@ def executar_extracao_agendamento(
                 except Exception as e_sc_pipe:
                     LOGGER.debug(f"[Scheduler] Aviso ao agendar tarefas de pipeline: {e_sc_pipe}")
 
+            try:
+                pb_client.registar_ultima_execucao(
+                    nif,
+                    f"efatura_{tipo_str}",
+                    ano=data_inicio.year,
+                    modo="segundo_plano",
+                    status="ok",
+                    detalhe=f"{total_obtido_sched} doc(s)",
+                )
+            except Exception:
+                pass
             return total_obtido_sched
     except Exception as ex:
+        try:
+            pb_client.registar_ultima_execucao(
+                nif,
+                f"efatura_{tipo_str}",
+                ano=data_inicio.year,
+                modo="segundo_plano",
+                status="erro",
+                detalhe=str(ex)[:200],
+            )
+        except Exception:
+            pass
         LOGGER.error(f"[Scheduler] Erro ao extrair NIF {nif} no período {data_inicio} - {data_fim}: {ex}")
         raise
     finally:
@@ -4790,6 +4812,20 @@ def _run_extracao_worker(
             JOBS[job_id]["mensagem"] = info_erro["mensagem_amigavel"] if info_erro["tipo_erro"] != "outro" else str(exc)
             JOBS[job_id]["erro"] = str(exc)
     finally:
+        try:
+            job_st_final = str((JOBS.get(job_id) or {}).get("status") or "concluido")
+            job_msg_final = str((JOBS.get(job_id) or {}).get("mensagem") or "")
+            if job_st_final != "cancelado":
+                pb_client.registar_ultima_execucao(
+                    nif,
+                    f"efatura_{tipo_str}",
+                    ano=data_inicio.year if hasattr(data_inicio, "year") else 0,
+                    modo="manual",
+                    status=job_st_final,
+                    detalhe=job_msg_final[:200],
+                )
+        except Exception:
+            pass
         if salvar_sqlite and meses_tocados_sqlite:
             for (yr_t, mn_t) in sorted(meses_tocados_sqlite - meses_status_atualizados):
                 try:
@@ -5061,6 +5097,7 @@ def obter_matriz_anual(ano: int, tipo: str = "compras"):
                             pass
                 controlo_ano = pb_client.obter_controlo_ano(ano, tipo_str)
 
+        ultimas_exec_map = pb_client.obter_mapa_ultimas_execucoes(f"efatura_{tipo_str}", ano=ano)
         for nif_raw, meses_dict in controlo_ano.items():
             if not nif_raw:
                 continue
@@ -5075,9 +5112,12 @@ def obter_matriz_anual(ano: int, tipo: str = "compras"):
                     "total_base_ano": 0.0,
                     "total_iva_ano": 0.0,
                     "tem_incompletos": False,
-                    "meses_incompletos": []
+                    "meses_incompletos": [],
+                    "ultima_execucao": "",
+                    "ultimo_modo_execucao": "",
                 }
             meses_incompletos = []
+            max_upd_mes = ""
             for mes_num, c_item in sorted(meses_dict.items()):
                 docs = int(c_item.get("docs_gravados", 0) or 0)
                 linhas = int(c_item.get("total_linhas", 0) or 0)
@@ -5085,6 +5125,9 @@ def obter_matriz_anual(ano: int, tipo: str = "compras"):
                 iva = float(c_item.get("soma_iva", 0.0) or 0.0)
                 tot_esp = int(c_item.get("total_esperado", 0) or 0)
                 comp = int(c_item.get("completo", 0) or 0)
+                upd_m = str(c_item.get("updated_at") or "").strip()
+                if upd_m and upd_m > max_upd_mes:
+                    max_upd_mes = upd_m
                 
                 is_inc = False
                 if tot_esp > 0 and docs >= tot_esp:
@@ -5111,6 +5154,21 @@ def obter_matriz_anual(ano: int, tipo: str = "compras"):
                 
             resultado[nif]["tem_incompletos"] = len(meses_incompletos) > 0
             resultado[nif]["meses_incompletos"] = sorted(list(set(meses_incompletos)))
+            ue = ultimas_exec_map.get(nif) or {}
+            ts_ue = str(ue.get("ultima_execucao") or "").strip()
+            if ts_ue >= max_upd_mes and ts_ue:
+                resultado[nif]["ultima_execucao"] = ts_ue
+                resultado[nif]["ultimo_modo_execucao"] = str(ue.get("modo") or "")
+            elif max_upd_mes:
+                resultado[nif]["ultima_execucao"] = max_upd_mes
+                resultado[nif]["ultimo_modo_execucao"] = ""
+                if nif not in ultimas_exec_map:
+                    ultimas_exec_map[nif] = {
+                        "ultima_execucao": max_upd_mes,
+                        "modo": "",
+                        "status": "ok",
+                        "detalhe": "",
+                    }
 
         # Obter lista de NIFs com senhas comprovadamente rejeitadas pela AT e estados 2FA
         invalidas = pb_client.obter_mapa_senhas_invalidas()
@@ -5122,6 +5180,7 @@ def obter_matriz_anual(ano: int, tipo: str = "compras"):
             "tipo": tipo_str,
             "assinatura": "API Importador e-Fatura Gexcel",
             "empresas": resultado,
+            "ultimas_execucoes": ultimas_exec_map,
             "senhas_invalidas": invalidas,
             "entidades_2fa": entidades_2fa,
         }

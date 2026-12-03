@@ -450,9 +450,9 @@ export function SmsBridgeCard() {
                     className="w-full sm:w-72"
                   />
                 </div>
-                <div className="rounded border border-[#d7e0ea] dark:border-[#222f3e] overflow-hidden">
-                  <table className="w-full text-xs font-mono">
-                    <thead className="bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]">
+                <div className="rounded border border-[#d7e0ea] dark:border-[#222f3e] overflow-auto max-h-[45vh]">
+                  <table className="w-full text-xs font-mono border-collapse">
+                    <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]">
                       <tr>
                         <th className="py-2 px-3 text-left">NIF</th>
                         <th className="py-2 px-3 text-left">Entidade</th>

@@ -882,6 +882,21 @@ def obter_matriz_anual_rv(ano: int, tipo: str = "compras", pasta_pdfs_override: 
                 "ultima_atualizacao": ultima_atualizacao,
             }
 
+    ultimas_exec_rv = pb_client.obter_mapa_ultimas_execucoes(f"recibos_verdes_{tipo_str}", ano=int(ano))
+    for n_k, emp_d in empresas.items():
+        ue_rv = ultimas_exec_rv.get(n_k) or {}
+        ts_ue = str(ue_rv.get("ultima_execucao") or "").strip()
+        ts_ant = str(emp_d.get("ultima_atualizacao") or "").strip()
+        emp_d["ultima_execucao"] = ts_ue or ts_ant
+        emp_d["ultimo_modo_execucao"] = str(ue_rv.get("modo") or "")
+        if not ts_ue and ts_ant and n_k not in ultimas_exec_rv:
+            ultimas_exec_rv[n_k] = {
+                "ultima_execucao": ts_ant,
+                "modo": "",
+                "status": "ok",
+                "detalhe": "",
+            }
+
     invalidas = pb_client.obter_mapa_senhas_invalidas()
     entidades_2fa = pb_client.obter_mapa_entidades_2fa()
 
@@ -895,6 +910,7 @@ def obter_matriz_anual_rv(ano: int, tipo: str = "compras", pasta_pdfs_override: 
         "alimentar_xml_legado": obter_alimentar_xml_legado(),
         "assinatura": "API Importador e-Fatura Gexcel",
         "empresas": empresas,
+        "ultimas_execucoes": ultimas_exec_rv,
         "senhas_invalidas": invalidas,
         "entidades_2fa": entidades_2fa,
     }
@@ -1264,6 +1280,17 @@ def executar_job_recibos_verdes(
             invalidar_cache_xml(caminho_xml_empresa)
 
         pb_client.clear_invalid_password_if_success(nif_clean)
+        try:
+            pb_client.registar_ultima_execucao(
+                nif_clean,
+                f"recibos_verdes_{tipo_str}",
+                ano=int(ano),
+                modo="manual",
+                status="ok",
+                detalhe=f"{len(lote.documentos)} doc(s)",
+            )
+        except Exception:
+            pass
 
         docs_ano = sum(
             1 for d in lote.documentos
@@ -1295,6 +1322,17 @@ def executar_job_recibos_verdes(
 
     except Exception as e:
         err_msg = str(e)
+        try:
+            pb_client.registar_ultima_execucao(
+                nif_clean,
+                f"recibos_verdes_{tipo_str}",
+                ano=int(ano),
+                modo="manual",
+                status="erro",
+                detalhe=err_msg[:200],
+            )
+        except Exception:
+            pass
         LOGGER.error(f"Erro na extração de Recibos Verdes/Rendas ({nif_clean}, {ano}): {err_msg}")
         if "2fa_ativo_bloqueado" in err_msg.lower():
             pb_client.registar_bloqueio_2fa_nif(nif_clean, err_msg)

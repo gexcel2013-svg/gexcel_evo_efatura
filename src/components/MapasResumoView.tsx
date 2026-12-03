@@ -1698,7 +1698,7 @@ export function MapasResumoView({
   );
 
   return (
-    <div className="h-full flex flex-col space-y-2.5 min-h-0 select-none overflow-y-auto lg:overflow-hidden">
+    <div className="h-full flex flex-col space-y-2.5 min-h-0 select-none overflow-hidden">
       {/* 1. Cabeçalho Executivo evoGex.com */}
       <header className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div>
@@ -2352,7 +2352,7 @@ export function MapasResumoView({
       )}
 
       {/* 5. Área da Tabela Dinâmica Ativa */}
-      <div className="flex-1 min-h-[280px] flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {subVista === 'contagem' ? (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 flex-1 min-h-0 overflow-y-auto">
             {/* Cartão Esquerdo: E-FATURA */}
@@ -2372,7 +2372,7 @@ export function MapasResumoView({
               </div>
               <div className="flex-1 overflow-auto">
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-10">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
                     <tr>
                       <th className="px-3 py-2 text-left font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]">
                         Mês
@@ -2465,7 +2465,7 @@ export function MapasResumoView({
               </div>
               <div className="flex-1 overflow-auto">
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-10">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
                     <tr>
                       <th className="px-3 py-2 text-left font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]">
                         Mês Emissão
@@ -2548,7 +2548,7 @@ export function MapasResumoView({
               {/* SUB-VISTA 1: RECAPITULATIVOS */}
               {subVista === 'recapitulativos' && (
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-10">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
                     <tr>
                       {renderThSortable('recapitulativos', 'contraparte_nif', 'NIF Entidade', 'left', 'asc')}
                       {renderThSortable('recapitulativos', 'contraparte_nome', 'Nome Contraparte', 'left', 'asc')}
@@ -2654,7 +2654,7 @@ export function MapasResumoView({
               {/* SUB-VISTA 2: RESUMO DOCUMENTOS */}
               {subVista === 'resumo_docs' && (
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-10">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
                     <tr>
                       {renderThSortable('resumo_docs', 'contraparte_nif', 'NIF', 'left', 'asc')}
                       {renderThSortable('resumo_docs', 'contraparte_nome', 'Nome Contraparte', 'left', 'asc')}
@@ -2779,7 +2779,7 @@ export function MapasResumoView({
               {/* SUB-VISTA 3: POR TIPO DOC (13 COLUNAS + DOCS) */}
               {subVista === 'por_tipo' && (
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-10">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
                     <tr>
                       {renderThSortable('por_tipo', 'tipo_doc', 'Tipo Doc', 'left', 'asc')}
                       {renderThSortable('por_tipo', 'docs', 'Docs')}
@@ -2864,7 +2864,7 @@ export function MapasResumoView({
               {/* SUB-VISTA 4: POR DIA */}
               {subVista === 'por_dia' && (
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-10">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
                     <tr>
                       {renderThSortable('por_dia', 'data_emissao', 'Data Emissão', 'left', 'desc')}
                       {renderThSortable('por_dia', 'dia_semana', 'Dia', 'center', 'asc')}
@@ -2943,7 +2943,7 @@ export function MapasResumoView({
               {/* SUB-VISTA 5: RESUMO RETENÇÕES IRS */}
               {subVista === 'retencoes_irs' && (
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-10">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
                     <tr>
                       {renderThSortable('retencoes_irs', 'nif', 'NIF Entidade', 'left', 'asc')}
                       {renderThSortable('retencoes_irs', 'nome', 'Nome Emitente / Contraparte', 'left', 'asc')}
