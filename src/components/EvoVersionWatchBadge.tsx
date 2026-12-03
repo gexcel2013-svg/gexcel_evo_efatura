@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw, Sparkles, X } from "lucide-react";
+import { CheckCircle2, Download, HardDrive, RefreshCw, Sparkles, X } from "lucide-react";
 
 export interface VersionManifestPayload {
   appCode?: string;
   version: string;
   build: string;
   releasedAt?: string;
+}
+
+interface ConnectorState {
+  online: boolean;
+  version: string;
+  latestVersion: string;
+  channel: "dev" | "beta" | "stable";
+  autoUpdate: boolean;
+  fullZipUrl: string;
+  updateAvailable: boolean;
 }
 
 interface EvoVersionWatchBadgeProps {
@@ -15,7 +25,10 @@ interface EvoVersionWatchBadgeProps {
   domainLabel?: string;
   compact?: boolean;
   showFloatingBanner?: boolean;
+  watchConnector?: boolean;
 }
+
+const LOCAL_BRIDGE_BASE = "http://127.0.0.1:8095";
 
 function detectChannelFromHost(): "DEV" | "BETA" | "STABLE" {
   if (typeof window === "undefined") return "STABLE";
@@ -23,6 +36,40 @@ function detectChannelFromHost(): "DEV" | "BETA" | "STABLE" {
   if (h.startsWith("dev.") || h === "localhost" || h === "127.0.0.1") return "DEV";
   if (h.startsWith("beta.") || h.startsWith("staging.")) return "BETA";
   return "STABLE";
+}
+
+function normalizeConnectorChannel(raw?: string, appChannel?: string): "dev" | "beta" | "stable" {
+  const c = String(raw || "").toLowerCase();
+  if (c === "dev" || c === "beta" || c === "stable") return c;
+  const ac = String(appChannel || "").toUpperCase();
+  if (ac.includes("DEV")) return "dev";
+  if (ac.includes("BETA")) return "beta";
+  return "stable";
+}
+
+function parseSemver(v: string): [number, number, number] {
+  const parts = String(v || "")
+    .trim()
+    .replace(/^v/i, "")
+    .split(".")
+    .map((p) => parseInt(p.replace(/\D+.*$/, ""), 10) || 0);
+  return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+}
+
+function compareSemver(a: string, b: string): number {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] > pb[i]) return 1;
+    if (pa[i] < pb[i]) return -1;
+  }
+  return 0;
+}
+
+function getDefaultDownloadUrl(ch: "dev" | "beta" | "stable"): string {
+  if (ch === "dev") return "https://dev.painel.evogex.com/downloads/dev/evoGex_Conector_Local.zip";
+  if (ch === "beta") return "https://beta.painel.evogex.com/downloads/beta/evoGex_Conector_Local.zip";
+  return "https://painel.evogex.com/downloads/evoGex_Conector_Local.zip";
 }
 
 function getInitialBundleSignature(): string {
@@ -38,6 +85,7 @@ export function EvoVersionWatchBadge({
   domainLabel,
   compact = false,
   showFloatingBanner = true,
+  watchConnector = true,
 }: EvoVersionWatchBadgeProps) {
   const activeChannel = channel || detectChannelFromHost();
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -48,13 +96,27 @@ export function EvoVersionWatchBadge({
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const initialSignatureRef = useRef<string>("");
 
+  const [connector, setConnector] = useState<ConnectorState>({
+    online: false,
+    version: "",
+    latestVersion: "",
+    channel: normalizeConnectorChannel(undefined, activeChannel),
+    autoUpdate: false,
+    fullZipUrl: getDefaultDownloadUrl(normalizeConnectorChannel(undefined, activeChannel)),
+    updateAvailable: false,
+  });
+  const [connectorChecking, setConnectorChecking] = useState(false);
+  const [connectorJustCheckedOk, setConnectorJustCheckedOk] = useState(false);
+  const [connectorUpdating, setConnectorUpdating] = useState(false);
+  const [connectorFeedback, setConnectorFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [connectorBannerDismissed, setConnectorBannerDismissed] = useState(false);
+
   useEffect(() => {
     initialSignatureRef.current = getInitialBundleSignature();
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       if (params.get("simular_update") === "1") {
-        const nextNum =
-          parseInt(currentBuild.replace(/\D+/g, "") || "1", 10) + 1;
+        const nextNum = parseInt(currentBuild.replace(/\D+/g, "") || "1", 10) + 1;
         const nextBuild = `Build #${String(nextNum).padStart(2, "0")}`;
         setRemoteVersion(currentVersion);
         setRemoteBuild(nextBuild);
@@ -80,13 +142,14 @@ export function EvoVersionWatchBadge({
           if (data && data.build) {
             const remoteB = data.build.trim();
             const currentB = currentBuild.trim();
-            if (remoteB !== currentB) {
-              const appliedKey = `${data.version || currentVersion}|${remoteB}`;
+            const remoteV = (data.version || currentVersion).trim();
+            if (remoteB !== currentB || remoteV !== currentVersion.trim()) {
+              const appliedKey = `${remoteV}|${remoteB}`;
               const alreadyApplied =
                 typeof sessionStorage !== "undefined" &&
                 sessionStorage.getItem("evogex_applied_build") === appliedKey;
               if (!alreadyApplied) {
-                setRemoteVersion(data.version || currentVersion);
+                setRemoteVersion(remoteV);
                 setRemoteBuild(remoteB);
                 setUpdateAvailable(true);
                 setBannerDismissed(false);
@@ -115,8 +178,7 @@ export function EvoVersionWatchBadge({
             ).map((m) => m[1]);
             const remoteSig = matches.join("|");
             if (remoteSig && remoteSig !== initialSignatureRef.current) {
-              const nextNum =
-                parseInt(currentBuild.replace(/\D+/g, "") || "1", 10) + 1;
+              const nextNum = parseInt(currentBuild.replace(/\D+/g, "") || "1", 10) + 1;
               setRemoteBuild(`Build #${String(nextNum).padStart(2, "0")}`);
               setUpdateAvailable(true);
               setBannerDismissed(false);
@@ -139,18 +201,144 @@ export function EvoVersionWatchBadge({
     [currentBuild, currentVersion]
   );
 
+  const checkConnectorVersion = useCallback(
+    async (manual = false) => {
+      if (typeof window === "undefined" || !watchConnector) return;
+      if (manual) {
+        setConnectorChecking(true);
+        setConnectorFeedback(null);
+      }
+      try {
+        const ctrl = new AbortController();
+        const t = window.setTimeout(() => ctrl.abort(), 1600);
+        let hData: Record<string, unknown> | null = null;
+        try {
+          const hRes = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/health`, {
+            method: "GET",
+            headers: { "X-Evo-Local-Only": "1" },
+            signal: ctrl.signal,
+          });
+          if (hRes.ok) {
+            hData = (await hRes.json().catch(() => null)) as Record<string, unknown> | null;
+          }
+        } finally {
+          window.clearTimeout(t);
+        }
+
+        const isLocalBridge =
+          Boolean(hData) &&
+          String(hData?.signature || "").includes("Gexcel SafeDrive Bridge") &&
+          hData?.cloud_mode === false;
+
+        if (!isLocalBridge || !hData) {
+          setConnector((prev) => (prev.online ? { ...prev, online: false, updateAvailable: false } : prev));
+          return;
+        }
+
+        const installedVer = String(hData.version || "").trim();
+        const autoUpd = Boolean(hData.auto_update);
+        const appCh = normalizeConnectorChannel(undefined, activeChannel);
+        const connCh =
+          appCh === "dev"
+            ? "dev"
+            : normalizeConnectorChannel(String(hData.channel || ""), activeChannel);
+
+        let latestVer = installedVer;
+        let fullZipUrl = getDefaultDownloadUrl(connCh);
+
+        // 1. Consulta leve à Hetzner via rota /api/bridge/connector-latest (mesma origem, sem CORS)
+        try {
+          const ctrlLat = new AbortController();
+          const tLat = window.setTimeout(() => ctrlLat.abort(), 3500);
+          try {
+            const latRes = await fetch(
+              `/api/bridge/connector-latest?channel=${encodeURIComponent(connCh)}&t=${Date.now()}`,
+              { cache: "no-store", signal: ctrlLat.signal }
+            );
+            if (latRes.ok) {
+              const latJson = (await latRes.json().catch(() => null)) as Record<string, unknown> | null;
+              if (latJson?.ok && latJson?.version) {
+                latestVer = String(latJson.version).trim();
+                if (latJson.full_zip_url) {
+                  fullZipUrl = String(latJson.full_zip_url);
+                }
+              }
+            }
+          } finally {
+            window.clearTimeout(tLat);
+          }
+        } catch {
+          // Fallback direto no próprio Conector Local se já suportar check-update
+          if (autoUpd) {
+            try {
+              const ctrlChk = new AbortController();
+              const tChk = window.setTimeout(() => ctrlChk.abort(), 4500);
+              try {
+                const chkRes = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/check-update`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "X-Evo-Local-Only": "1" },
+                  body: JSON.stringify({ apply: false }),
+                  signal: ctrlChk.signal,
+                });
+                if (chkRes.ok) {
+                  const chkJson = (await chkRes.json().catch(() => null)) as Record<string, unknown> | null;
+                  if (chkJson?.latest_version) {
+                    latestVer = String(chkJson.latest_version).trim();
+                  }
+                }
+              } finally {
+                window.clearTimeout(tChk);
+              }
+            } catch {
+              // ignore
+            }
+          }
+        }
+
+        const hasUpdate = Boolean(installedVer && latestVer && compareSemver(latestVer, installedVer) > 0);
+        setConnector({
+          online: true,
+          version: installedVer,
+          latestVersion: latestVer || installedVer,
+          channel: connCh,
+          autoUpdate: autoUpd,
+          fullZipUrl,
+          updateAvailable: hasUpdate,
+        });
+        if (hasUpdate) {
+          setConnectorBannerDismissed(false);
+        } else if (manual) {
+          setConnectorJustCheckedOk(true);
+          window.setTimeout(() => setConnectorJustCheckedOk(false), 2600);
+        }
+      } catch {
+        // Silencioso em background
+      } finally {
+        if (manual) setConnectorChecking(false);
+      }
+    },
+    [activeChannel, watchConnector]
+  );
+
   useEffect(() => {
     const initialTimer = window.setTimeout(() => {
       void checkRemoteVersion(false);
     }, 4000);
+    const connInitialTimer = window.setTimeout(() => {
+      void checkConnectorVersion(false);
+    }, 2200);
 
     const interval = window.setInterval(() => {
       void checkRemoteVersion(false);
     }, 45000);
+    const connInterval = window.setInterval(() => {
+      void checkConnectorVersion(false);
+    }, 90000);
 
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") {
         void checkRemoteVersion(false);
+        void checkConnectorVersion(false);
       }
     };
 
@@ -159,18 +347,18 @@ export function EvoVersionWatchBadge({
 
     return () => {
       window.clearTimeout(initialTimer);
+      window.clearTimeout(connInitialTimer);
       window.clearInterval(interval);
+      window.clearInterval(connInterval);
       window.removeEventListener("focus", onFocusOrVisible);
       document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
-  }, [checkRemoteVersion]);
+  }, [checkRemoteVersion, checkConnectorVersion]);
 
   const handleApplyUpdate = () => {
     try {
-      sessionStorage.setItem(
-        "evogex_applied_build",
-        `${remoteVersion}|${remoteBuild.trim()}`
-      );
+      const appliedKey = `${remoteVersion || currentVersion}|${remoteBuild || currentBuild}`;
+      sessionStorage.setItem("evogex_applied_build", appliedKey);
     } catch {
       // ignore
     }
@@ -180,10 +368,123 @@ export function EvoVersionWatchBadge({
     window.location.replace(url.toString());
   };
 
+  const handleApplyConnectorUpdate = async () => {
+    if (connectorUpdating) return;
+    if (!connector.autoUpdate) {
+      window.open(connector.fullZipUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    setConnectorUpdating(true);
+    setConnectorFeedback(null);
+    try {
+      const ctrl = new AbortController();
+      const t = window.setTimeout(() => ctrl.abort(), 20000);
+      let res: Response;
+      try {
+        res = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/check-update`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Evo-Local-Only": "1" },
+          body: JSON.stringify({ apply: true }),
+          signal: ctrl.signal,
+        });
+      } finally {
+        window.clearTimeout(t);
+      }
+
+      if (!res.ok) {
+        setConnector((prev) => ({ ...prev, autoUpdate: false }));
+        setConnectorFeedback({
+          tone: "err",
+          text: "Esta versão do Conector requer atualização manual uma única vez pelo instalador.",
+        });
+        return;
+      }
+
+      const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (data?.updated) {
+        const targetVer = String(data.latest_version || connector.latestVersion);
+        setConnectorFeedback({
+          tone: "ok",
+          text: `A aplicar v${targetVer} e reiniciar o Conector...`,
+        });
+
+        let confirmedVer = "";
+        for (let attempt = 0; attempt < 14; attempt++) {
+          await new Promise((r) => window.setTimeout(r, 1200));
+          try {
+            const pCtrl = new AbortController();
+            const pT = window.setTimeout(() => pCtrl.abort(), 1400);
+            try {
+              const pRes = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/health`, {
+                method: "GET",
+                headers: { "X-Evo-Local-Only": "1" },
+                signal: pCtrl.signal,
+              });
+              if (pRes.ok) {
+                const pJson = (await pRes.json().catch(() => null)) as Record<string, unknown> | null;
+                const vNow = String(pJson?.version || "").trim();
+                if (vNow && compareSemver(vNow, targetVer) >= 0) {
+                  confirmedVer = vNow;
+                  break;
+                }
+              }
+            } finally {
+              window.clearTimeout(pT);
+            }
+          } catch {
+            // A aguardar reinício do serviço local
+          }
+        }
+
+        const finalVer = confirmedVer || targetVer;
+        setConnector((prev) => ({
+          ...prev,
+          online: true,
+          version: finalVer,
+          latestVersion: finalVer,
+          updateAvailable: false,
+        }));
+        setConnectorFeedback({
+          tone: "ok",
+          text: `Conector atualizado para v${finalVer}!`,
+        });
+        window.setTimeout(() => {
+          setConnectorFeedback(null);
+          setConnectorBannerDismissed(true);
+        }, 3500);
+      } else if (data?.ok) {
+        const curV = String(data.current_version || connector.version);
+        setConnector((prev) => ({
+          ...prev,
+          version: curV,
+          latestVersion: curV,
+          updateAvailable: false,
+        }));
+        setConnectorFeedback({
+          tone: "ok",
+          text: `Conector já está na versão mais recente (v${curV}).`,
+        });
+        window.setTimeout(() => setConnectorFeedback(null), 3000);
+      } else {
+        setConnectorFeedback({
+          tone: "err",
+          text: String(data?.error || "Não foi possível atualizar o Conector."),
+        });
+      }
+    } catch {
+      setConnectorFeedback({
+        tone: "err",
+        text: "Não foi possível contactar o Conector Local. Descarregue o instalador se o aviso persistir.",
+      });
+    } finally {
+      setConnectorUpdating(false);
+    }
+  };
+
   const handleBadgeClick = (e: React.MouseEvent) => {
     if (e.shiftKey) {
-      const nextNum =
-        parseInt(currentBuild.replace(/\D+/g, "") || "1", 10) + 1;
+      const nextNum = parseInt(currentBuild.replace(/\D+/g, "") || "1", 10) + 1;
       const nextBuild = `Build #${String(nextNum).padStart(2, "0")}`;
       setRemoteVersion(currentVersion);
       setRemoteBuild(nextBuild);
@@ -198,97 +499,263 @@ export function EvoVersionWatchBadge({
     }
   };
 
+  const handleConnectorBadgeClick = (e: React.MouseEvent) => {
+    if (e.shiftKey && connector.version) {
+      const [maj, min, pat] = parseSemver(connector.version);
+      const nextVer = `${maj}.${min}.${pat + 1}`;
+      setConnector((prev) => ({
+        ...prev,
+        latestVersion: nextVer,
+        updateAvailable: true,
+      }));
+      setConnectorFeedback(null);
+      setConnectorBannerDismissed(false);
+      return;
+    }
+    if (connector.updateAvailable) {
+      if (connectorBannerDismissed) {
+        setConnectorBannerDismissed(false);
+      } else {
+        void handleApplyConnectorUpdate();
+      }
+    } else {
+      void checkConnectorVersion(true);
+    }
+  };
+
   const channelBadgeStyle =
     activeChannel === "DEV" || String(activeChannel).includes("DEV")
       ? "bg-amber-100 text-amber-900 dark:bg-[#241a08] dark:text-amber-300 border-amber-400 dark:border-amber-700"
-      : activeChannel === "BETA"
+      : activeChannel === "BETA" || String(activeChannel).includes("BETA")
         ? "bg-sky-100 text-sky-900 dark:bg-[#0a1929] dark:text-sky-300 border-sky-400 dark:border-sky-700"
         : "bg-emerald-50 text-emerald-900 dark:bg-[#091e1a] dark:text-emerald-300 border-emerald-300 dark:border-emerald-700";
 
+  const showAppPopup = showFloatingBanner && updateAvailable && !bannerDismissed;
+  const showConnectorPopup =
+    showFloatingBanner &&
+    watchConnector &&
+    connector.online &&
+    (connector.updateAvailable || Boolean(connectorFeedback)) &&
+    !connectorBannerDismissed;
+
+  const isLegacyConnector =
+    !connector.autoUpdate &&
+    Boolean(connector.version) &&
+    compareSemver(connector.version, "2.5.4") < 0;
+
   return (
     <>
-      {updateAvailable ? (
-        <button
-          type="button"
-          onClick={handleApplyUpdate}
-          title={`Nova versão disponível no canal ${activeChannel}: ${remoteVersion} · ${remoteBuild}. Clique para reiniciar o browser e atualizar já.`}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-amber-400 text-slate-950 dark:bg-amber-400 dark:text-slate-950 border-2 border-amber-600 shadow-md animate-pulse cursor-pointer shrink-0"
-        >
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-slate-950 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-slate-950" />
-          </span>
-          <span>
-            {compact
-              ? `⚡ Atualizar (${remoteBuild})`
-              : `⚡ Nova ${remoteBuild} disponível · Clique p/ atualizar`}
-          </span>
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={handleBadgeClick}
-          title={`Canal ${activeChannel} · ${currentVersion} · ${currentBuild}. Clique para verificar atualizações agora (Shift+Clique para testar aviso luminoso).`}
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-mono font-semibold border transition-colors cursor-pointer shrink-0 ${channelBadgeStyle}`}
-        >
-          <RefreshCw
-            size={10}
-            className={checking ? "animate-spin" : "opacity-80"}
-          />
-          <span>
-            {justCheckedOk
-              ? `✓ Atualizado (${currentBuild})`
-              : compact
-                ? `${currentVersion} · ${currentBuild}`
-                : `${domainLabel ? `${domainLabel} · ` : ""}${currentVersion} · ${currentBuild} · ${activeChannel}`}
-          </span>
-        </button>
-      )}
+      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+        {updateAvailable ? (
+          <button
+            type="button"
+            onClick={handleApplyUpdate}
+            title={`Nova versão disponível no canal ${activeChannel}: ${remoteVersion} · ${remoteBuild}. Clique para atualizar já.`}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-amber-400 text-slate-950 dark:bg-amber-400 dark:text-slate-950 border-2 border-amber-600 shadow-md animate-pulse cursor-pointer shrink-0"
+          >
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-slate-950 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-slate-950" />
+            </span>
+            <span>
+              {compact
+                ? `⚡ Atualizar (${remoteBuild})`
+                : `⚡ Nova ${remoteBuild} disponível · Clique p/ atualizar`}
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleBadgeClick}
+            title={`Canal ${activeChannel} · ${currentVersion} · ${currentBuild}. Clique para verificar atualizações agora (Shift+Clique para testar aviso).`}
+            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-mono font-semibold border transition-colors cursor-pointer shrink-0 ${channelBadgeStyle}`}
+          >
+            <RefreshCw
+              size={10}
+              className={checking ? "animate-spin" : "opacity-80"}
+            />
+            <span>
+              {justCheckedOk
+                ? `✓ Atualizado (${currentBuild})`
+                : compact
+                  ? `${currentVersion} · ${currentBuild}`
+                  : `${domainLabel ? `${domainLabel} · ` : ""}${currentVersion} · ${currentBuild}`}
+            </span>
+          </button>
+        )}
 
-      {showFloatingBanner && updateAvailable && !bannerDismissed && (
-        <div className="fixed bottom-4 right-4 z-50 max-w-md rounded-xl border-2 border-amber-500 bg-white dark:bg-[#0c1520] p-3.5 shadow-2xl flex items-start gap-3">
-          <div className="h-9 w-9 rounded-lg bg-amber-100 dark:bg-[#241a08] border border-amber-400 dark:border-amber-600 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0 animate-pulse">
-            <Sparkles size={18} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-amber-400 text-slate-950">
-                <span className="h-1.5 w-1.5 rounded-full bg-slate-950 animate-ping" />
-                NOVA VERSÃO · {activeChannel}
+        {watchConnector && connector.online && connector.version && (
+          connector.updateAvailable ? (
+            <button
+              type="button"
+              onClick={handleConnectorBadgeClick}
+              disabled={connectorUpdating}
+              title={`Nova versão do Conector Local disponível: v${connector.version} → v${connector.latestVersion}. Clique para atualizar agora.`}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-mono font-bold bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950 border-2 border-sky-800 dark:border-sky-300 shadow-md animate-pulse cursor-pointer shrink-0 disabled:opacity-70"
+            >
+              <RefreshCw size={10} className={connectorUpdating ? "animate-spin" : ""} />
+              <span>
+                {connectorUpdating
+                  ? "A atualizar Conector..."
+                  : compact
+                    ? `⚡ Conector v${connector.latestVersion}`
+                    : `⚡ Conector v${connector.version} → v${connector.latestVersion}`}
               </span>
-              <span className="text-[11px] font-mono font-bold text-slate-900 dark:text-slate-100">
-                {remoteVersion} · {remoteBuild}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleConnectorBadgeClick}
+              title={`Conector Local evoGex v${connector.version} ativo neste computador. Clique para verificar atualizações (Shift+Clique para testar aviso).`}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-mono font-semibold border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#0e1b29] text-slate-800 dark:text-slate-200 hover:border-sky-400 dark:hover:border-sky-600 transition-colors cursor-pointer shrink-0"
+            >
+              {connectorChecking ? (
+                <RefreshCw size={10} className="animate-spin text-sky-600 dark:text-sky-400" />
+              ) : (
+                <HardDrive size={10} className="text-emerald-600 dark:text-emerald-400" />
+              )}
+              <span>
+                {connectorJustCheckedOk
+                  ? `✓ Conector v${connector.version}`
+                  : `Conector v${connector.version}`}
               </span>
-            </div>
-            <p className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-300 leading-snug">
-              Foi publicada uma atualização neste canal. Atualize a página para carregar a nova versão.
-            </p>
-            <div className="mt-2.5 flex items-center gap-2">
+            </button>
+          )
+        )}
+      </div>
+
+      {(showAppPopup || showConnectorPopup) && (
+        <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 items-end max-w-md">
+          {showConnectorPopup && (
+            <div className="w-full rounded-xl border-2 border-sky-500 bg-white dark:bg-[#0c1520] p-3.5 shadow-2xl flex items-start gap-3">
+              <div className="h-9 w-9 rounded-lg bg-sky-100 dark:bg-[#0a1929] border border-sky-400 dark:border-sky-600 flex items-center justify-center text-sky-700 dark:text-sky-300 shrink-0">
+                {connectorFeedback?.tone === "ok" && !connector.updateAvailable ? (
+                  <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <HardDrive size={18} className={connectorUpdating ? "animate-pulse" : ""} />
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950">
+                    {connector.updateAvailable && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-white dark:bg-slate-950 animate-ping" />
+                    )}
+                    CONECTOR LOCAL
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-slate-900 dark:text-slate-100">
+                    {connector.updateAvailable
+                      ? `v${connector.version} → v${connector.latestVersion}`
+                      : `v${connector.version}`}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-300 leading-snug">
+                  {connectorFeedback
+                    ? connectorFeedback.text
+                    : connector.autoUpdate
+                      ? "Há uma nova versão do Conector Local disponível. Clique para atualizar e reiniciar automaticamente."
+                      : isLegacyConnector
+                        ? "A versão instalada do Conector é anterior à atualização automática. Descarregue e instale o novo pacote uma única vez."
+                        : "Foi publicada uma nova versão do Conector Local neste canal. Descarregue o pacote ou reinicie o Conector."}
+                </p>
+                {connector.updateAvailable && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    {connector.autoUpdate ? (
+                      <button
+                        type="button"
+                        disabled={connectorUpdating}
+                        onClick={() => void handleApplyConnectorUpdate()}
+                        title="Descarrega a nova versão do Conector Local e reinicia automaticamente"
+                        className="h-7 px-3 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-mono font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-60"
+                      >
+                        <RefreshCw size={12} className={connectorUpdating ? "animate-spin" : ""} />
+                        <span>{connectorUpdating ? "A atualizar..." : "Atualizar Conector"}</span>
+                      </button>
+                    ) : (
+                      <a
+                        href={connector.fullZipUrl}
+                        download
+                        title="Descarregar o instalador atualizado do Conector Local"
+                        className="h-7 px-3 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-mono font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                      >
+                        <Download size={12} />
+                        <span>Descarregar v{connector.latestVersion}</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      disabled={connectorUpdating}
+                      onClick={() => setConnectorBannerDismissed(true)}
+                      title="Ocultar este aviso por agora (o selo do Conector continua a piscar)"
+                      className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#13202e] text-slate-700 dark:text-slate-300 text-[10.5px] font-mono hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                    >
+                      Mais tarde
+                    </button>
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={handleApplyUpdate}
-                className="h-7 px-3 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-mono font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-xs"
+                onClick={() => {
+                  setConnectorBannerDismissed(true);
+                  setConnectorFeedback(null);
+                }}
+                title="Fechar aviso"
+                className="text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
               >
-                <RefreshCw size={12} />
-                <span>Atualizar Agora</span>
+                <X size={14} />
               </button>
+            </div>
+          )}
+
+          {showAppPopup && (
+            <div className="w-full rounded-xl border-2 border-amber-500 bg-white dark:bg-[#0c1520] p-3.5 shadow-2xl flex items-start gap-3">
+              <div className="h-9 w-9 rounded-lg bg-amber-100 dark:bg-[#241a08] border border-amber-400 dark:border-amber-600 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0 animate-pulse">
+                <Sparkles size={18} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-amber-400 text-slate-950">
+                    <span className="h-1.5 w-1.5 rounded-full bg-slate-950 animate-ping" />
+                    NOVA VERSÃO · {activeChannel}
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-slate-900 dark:text-slate-100">
+                    {remoteVersion} · {remoteBuild}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-300 leading-snug">
+                  Foi publicada uma atualização neste canal. Atualize a página para carregar a nova versão.
+                </p>
+                <div className="mt-2.5 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleApplyUpdate}
+                    title="Recarregar a página com a nova versão da aplicação"
+                    className="h-7 px-3 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-mono font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <RefreshCw size={12} />
+                    <span>Atualizar Agora</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBannerDismissed(true)}
+                    title="Ocultar aviso por agora (o selo no topo continua a piscar)"
+                    className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#13202e] text-slate-700 dark:text-slate-300 text-[10.5px] font-mono hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    Mais tarde
+                  </button>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setBannerDismissed(true)}
-                className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#13202e] text-slate-700 dark:text-slate-300 text-[10.5px] font-mono hover:text-foreground cursor-pointer"
+                title="Fechar aviso (o selo no topo continua a piscar)"
+                className="text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
               >
-                Mais tarde
+                <X size={14} />
               </button>
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setBannerDismissed(true)}
-            title="Fechar aviso (o selo no topo continua a piscar)"
-            className="text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-          >
-            <X size={14} />
-          </button>
+          )}
         </div>
       )}
     </>
