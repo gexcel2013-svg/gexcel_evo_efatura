@@ -443,7 +443,7 @@ if sys.platform != "win32":
         pass
 
 API_VERSION = os.environ.get("GEXCEL_EFATURA_VERSION", "4.2.30")
-BUILD_NUMBER = 68
+BUILD_NUMBER = 69
 _PROCESS_BOOT_STR = datetime.now().strftime("%d/%m %H:%M")
 _PROCESS_BOOT_SHORT = datetime.now().strftime("%H:%M")
 _PROCESS_MODE = "EXE" if getattr(sys, "frozen", False) else "DEV"
@@ -3831,9 +3831,14 @@ def obter_todas_estimativas_volume(ano: int, tipo: str = "compras"):
         return {}
 
 def _limpar_jobs_antigos():
-    """Remove jobs registados há mais de 1 hora para evitar acúmulo desnecessário de RAM."""
+    """Remove apenas jobs já terminados há mais de 1 hora (nunca expira jobs em curso/fila)."""
     agora = time.time()
-    expirados = [jid for jid, info in list(JOBS.items()) if agora - info.get("criado_em", agora) > 3600]
+    expirados = [
+        jid
+        for jid, info in list(JOBS.items())
+        if info.get("status") not in ("em_progresso", "iniciado")
+        and (agora - info.get("finalizado_em", info.get("criado_em", agora))) > 3600
+    ]
     for jid in expirados:
         JOBS.pop(jid, None)
 
@@ -4838,6 +4843,8 @@ def _run_extracao_worker(
             executor_scraper.shutdown(wait=False)
         if acquired_concurrency:
             CONCURRENCY_MANAGER.release(client_id=ws_client_id)
+        if job_id in JOBS and JOBS[job_id].get("status") not in ("em_progresso", "iniciado"):
+            JOBS[job_id]["finalizado_em"] = time.time()
         # Higienização de senha
         password = None
 
@@ -4923,6 +4930,7 @@ async def parar_extracao_individual(job_id: str):
     JOBS[job_id]["cancelar"] = True
     JOBS[job_id]["status"] = "cancelado"
     JOBS[job_id]["mensagem"] = "Cancelado pelo utilizador."
+    JOBS[job_id]["finalizado_em"] = time.time()
     return {
         "status": "cancelado",
         "job_id": job_id,
@@ -4938,6 +4946,7 @@ async def parar_todas_extracoes():
             job["cancelar"] = True
             job["status"] = "cancelado"
             job["mensagem"] = "Cancelado pelo utilizador."
+            job["finalizado_em"] = time.time()
             parados += 1
     if workspace_context.is_cloud_zero_storage():
         CONCURRENCY_MANAGER.cancel_client(workspace_context.get_current_ws_id())
@@ -4950,13 +4959,11 @@ async def parar_todas_extracoes():
         "mensagem": f"Interrupção concluída para {parados} tarefa(s)."
     }
 
-@app.get("/api/extracao/status/{job_id}")
-async def obter_status_job(job_id: str):
-    """Consulta o progresso ou dados de um job assíncrono."""
-    if job_id not in JOBS or not _job_pertence_workspace(JOBS[job_id]):
-        raise HTTPException(status_code=404, detail="Job ID não encontrado ou expirado.")
+class StatusLoteRequest(BaseModel):
+    job_ids: List[str] = Field(default_factory=list)
 
-    job = JOBS[job_id]
+
+def _serializar_status_job(job: Dict[str, Any], incluir_payload_pesado: bool = True) -> Dict[str, Any]:
     docs_atuais = job.get("docs_atuais", job.get("total_documentos", 0))
     total_esperado = job.get("total_esperado", job.get("total_documentos_esperados", 0))
     percentagem = job.get("percentagem", 0)
@@ -4967,7 +4974,7 @@ async def obter_status_job(job_id: str):
     msg_raw = str(job.get("mensagem") or "")
     msg_formatada = formatar_msg_com_build(msg_raw)
 
-    resp = {
+    resp: Dict[str, Any] = {
         "status": job["status"],
         "nif": job.get("nif", ""),
         "mensagem": msg_formatada,
@@ -4993,11 +5000,12 @@ async def obter_status_job(job_id: str):
         resp["total_documentos_esperados"] = total_esperado
         resp["total_documentos"] = docs_atuais
         resp["total_linhas_vertical"] = job.get("total_linhas_vertical", 0)
-        resp["dados_legacy_horizontal"] = job.get("dados_legacy_horizontal")
-        resp["dados_novos_vertical"] = job.get("dados_novos_vertical")
-        if "ficheiros_xml_gerados" in job:
-            resp["ficheiros_xml_gerados"] = job.get("ficheiros_xml_gerados")
-            resp["conteudo_xml"] = job.get("conteudo_xml")
+        if incluir_payload_pesado:
+            resp["dados_legacy_horizontal"] = job.get("dados_legacy_horizontal")
+            resp["dados_novos_vertical"] = job.get("dados_novos_vertical")
+            if "ficheiros_xml_gerados" in job:
+                resp["ficheiros_xml_gerados"] = job.get("ficheiros_xml_gerados")
+                resp["conteudo_xml"] = job.get("conteudo_xml")
     elif job["status"] == "erro":
         erro_raw = str(job.get("erro") or "")
         resp["erro"] = formatar_msg_com_build(erro_raw)
@@ -5005,6 +5013,39 @@ async def obter_status_job(job_id: str):
         resp["badge_label"] = job.get("badge_label", "Erro AT")
 
     return resp
+
+
+@app.get("/api/extracao/status/{job_id}")
+async def obter_status_job(job_id: str, leve: bool = False):
+    """Consulta o progresso ou dados de um job assíncrono."""
+    if job_id not in JOBS or not _job_pertence_workspace(JOBS[job_id]):
+        raise HTTPException(status_code=404, detail="Job ID não encontrado ou expirado.")
+
+    return _serializar_status_job(JOBS[job_id], incluir_payload_pesado=not leve)
+
+
+@app.post("/api/extracao/status-lote")
+async def obter_status_jobs_lote(req: StatusLoteRequest):
+    """Consulta o progresso de múltiplos jobs num único pedido HTTP (sem payloads pesados)."""
+    jobs_out: Dict[str, Any] = {}
+    missing: List[str] = []
+    seen = set()
+    for raw_jid in (req.job_ids or []):
+        jid = str(raw_jid or "").strip()
+        if not jid or jid in seen:
+            continue
+        seen.add(jid)
+        job = JOBS.get(jid)
+        if not job or not _job_pertence_workspace(job):
+            missing.append(jid)
+            continue
+        jobs_out[jid] = _serializar_status_job(job, incluir_payload_pesado=False)
+    return {
+        "status": "sucesso",
+        "assinatura": "API Importador e-Fatura Gexcel",
+        "jobs": jobs_out,
+        "missing": missing,
+    }
 
 @app.post("/api/xml-legado/exportar")
 def exportar_xml_legado_endpoint(req: ExportarXmlRequest, lic = Depends(verificar_licenca_ativa)):
@@ -6589,9 +6630,9 @@ def api_importar_tcredenciais_direto(req: ImportarTCredenciaisRequest):
 
 
 @app.get("/api/efatura/exportar-sqlite/{nif}")
-def api_exportar_sqlite_nif(nif: str, request: Request):
+def api_exportar_sqlite_nif(nif: str, request: Request, incluir_globais: bool = True):
     """
-    Devolve os ficheiros SQLite (.db) de uma empresa (compras, vendas, controlo_geral.db e pendentes_efatura.db)
+    Devolve os ficheiros SQLite (.db) de uma empresa (compras, vendas e opcionalmente controlo_geral.db/pendentes_efatura.db)
     em Base64 para que o browser os grave diretamente na pasta Dados_evoGex\\BdsefaturaV4 do cliente.
     """
     import base64
@@ -6602,14 +6643,15 @@ def api_exportar_sqlite_nif(nif: str, request: Request):
     pasta_v4 = Path(pb_client.obter_pasta_v4())
     ficheiros = []
 
-    for root_db_name in ("controlo_geral.db", "pendentes_efatura.db"):
-        root_db = pasta_v4 / root_db_name
-        if root_db.exists() and root_db.is_file():
-            ficheiros.append({
-                "rel_path": root_db_name,
-                "size": root_db.stat().st_size,
-                "base64": base64.b64encode(root_db.read_bytes()).decode("ascii"),
-            })
+    if incluir_globais:
+        for root_db_name in ("controlo_geral.db", "pendentes_efatura.db"):
+            root_db = pasta_v4 / root_db_name
+            if root_db.exists() and root_db.is_file():
+                ficheiros.append({
+                    "rel_path": root_db_name,
+                    "size": root_db.stat().st_size,
+                    "base64": base64.b64encode(root_db.read_bytes()).decode("ascii"),
+                })
 
     if nif_clean:
         nif_dir = pasta_v4 / nif_clean

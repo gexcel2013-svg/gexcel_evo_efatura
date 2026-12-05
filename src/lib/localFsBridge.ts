@@ -838,7 +838,7 @@ export function sincronizarSqlitesParaPastaLocal(nif?: string, pedirPermissao = 
       const url = nif
         ? `/api/efatura/exportar-sqlite/${encodeURIComponent(nif)}`
         : '/api/efatura/exportar-todos-sqlites';
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
       if (!res.ok) return 0;
       const data = await res.json();
       const ficheiros: Array<{ rel_path: string; base64: string }> = data.ficheiros || [];
@@ -872,6 +872,175 @@ export function sincronizarSqlitesParaPastaLocal(nif?: string, pedirPermissao = 
   const run = sqliteSyncQueue.then(exec, exec);
   sqliteSyncQueue = run;
   return run;
+}
+
+const pendingDiskSyncNifs = new Set<string>();
+const failedDiskSyncNifs = new Set<string>();
+let pendingGlobaisSync = false;
+let diskSyncDrainPromise: Promise<void> | null = null;
+let diskSyncNifsDesdeUltimoGlobal = 0;
+
+export function obterContagemSyncLocalPendente(): number {
+  return pendingDiskSyncNifs.size + (pendingGlobaisSync ? 1 : 0);
+}
+
+export function obterNifsComSyncLocalPendente(): string[] {
+  return Array.from(new Set([...pendingDiskSyncNifs, ...failedDiskSyncNifs]));
+}
+
+function notificarFilaSyncLocal(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(
+      new CustomEvent('gexcel-local-sync-queue', {
+        detail: { pendentes: obterContagemSyncLocalPendente() },
+      })
+    );
+  } catch {
+    // ignore
+  }
+}
+
+async function executarExportSqliteParaDisco(target: string, incluirGlobais: boolean): Promise<boolean> {
+  try {
+    if (typeof window !== 'undefined' && (window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') {
+      return true;
+    }
+    if (readSharedSandboxMeta()) return true;
+    const rootHandle = await obterHandleEvogexAtivo(false);
+    if (!rootHandle) return true;
+
+    if (typeof rootHandle.queryPermission === 'function') {
+      const perm = await rootHandle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') return true;
+    }
+
+    const url = `/api/efatura/exportar-sqlite/${encodeURIComponent(target)}?incluir_globais=${incluirGlobais ? 'true' : 'false'}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(25000) });
+    if (!res.ok) return false;
+    const data = await res.json();
+    const ficheiros: Array<{ rel_path: string; base64: string }> = data.ficheiros || [];
+    if (ficheiros.length === 0) return true;
+
+    const v4Handle = await rootHandle.getDirectoryHandle('BdsefaturaV4', { create: true });
+    let gravados = 0;
+    for (const f of ficheiros) {
+      const parts = f.rel_path.split('/').filter(Boolean);
+      const fname = parts.pop();
+      if (!fname) continue;
+      const bytes = base64ToUint8Array(f.base64);
+      await escreverFicheiroNoHandle(v4Handle, parts, fname, bytes);
+      gravados++;
+    }
+
+    const cfg = obterLocalFsCentroConfig();
+    if (cfg && gravados > 0) {
+      cfg.evogex_confirmado = true;
+      cfg.total_sqlites_gravados = gravados;
+      cfg.updated_at = new Date().toISOString();
+      guardarLocalFsCentroConfig(cfg);
+    }
+    return true;
+  } catch (err) {
+    console.warn('[LOCAL FS] Aviso ao gravar SQLite em segundo plano:', target, err);
+    return false;
+  }
+}
+
+function drenarFilaSyncLocal(): Promise<void> {
+  if (diskSyncDrainPromise) return diskSyncDrainPromise;
+
+  const run = async () => {
+    try {
+      while (pendingDiskSyncNifs.size > 0 || pendingGlobaisSync) {
+        if (pendingDiskSyncNifs.size > 0) {
+          const nif = pendingDiskSyncNifs.values().next().value as string;
+          const incluirGlobais =
+            diskSyncNifsDesdeUltimoGlobal >= 9 || (pendingDiskSyncNifs.size === 1 && pendingGlobaisSync);
+
+          let ok = await executarExportSqliteParaDisco(nif, incluirGlobais);
+          if (!ok) {
+            await new Promise((r) => window.setTimeout(r, 800));
+            ok = await executarExportSqliteParaDisco(nif, incluirGlobais);
+          }
+
+          pendingDiskSyncNifs.delete(nif);
+          if (ok) {
+            failedDiskSyncNifs.delete(nif);
+            if (incluirGlobais) {
+              diskSyncNifsDesdeUltimoGlobal = 0;
+              pendingGlobaisSync = false;
+            } else {
+              diskSyncNifsDesdeUltimoGlobal += 1;
+            }
+          } else {
+            failedDiskSyncNifs.add(nif);
+          }
+          notificarFilaSyncLocal();
+        } else if (pendingGlobaisSync) {
+          pendingGlobaisSync = false;
+          let ok = await executarExportSqliteParaDisco('_globais', true);
+          if (!ok) {
+            await new Promise((r) => window.setTimeout(r, 800));
+            ok = await executarExportSqliteParaDisco('_globais', true);
+          }
+          if (ok) {
+            diskSyncNifsDesdeUltimoGlobal = 0;
+          }
+          notificarFilaSyncLocal();
+        }
+      }
+    } finally {
+      diskSyncDrainPromise = null;
+      notificarFilaSyncLocal();
+      if (pendingDiskSyncNifs.size > 0 || pendingGlobaisSync) {
+        void drenarFilaSyncLocal();
+      }
+    }
+  };
+
+  diskSyncDrainPromise = run();
+  return diskSyncDrainPromise;
+}
+
+/**
+ * Agenda a gravação em segundo plano dos ficheiros SQLite (.db) de um NIF para a pasta local,
+ * deduplicada e sem bloquear a interface nem o polling do lote.
+ */
+export function agendarSyncSqliteNifEmSegundoPlano(nif?: string, incluirGlobais = false): void {
+  if (typeof window === 'undefined') return;
+  if ((window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') return;
+  if (readSharedSandboxMeta()) return;
+
+  const nifClean = String(nif || '').replace(/\D/g, '').slice(0, 9);
+  if (nifClean.length === 9) {
+    pendingDiskSyncNifs.add(nifClean);
+  }
+  if (incluirGlobais || nifClean.length !== 9) {
+    pendingGlobaisSync = true;
+  }
+  notificarFilaSyncLocal();
+  void drenarFilaSyncLocal();
+}
+
+/**
+ * Re-tenta quaisquer NIFs pendentes que tenham falhado transitoriamente e força o flush final
+ * de controlo_geral.db + pendentes_efatura.db para a pasta local do escritório.
+ */
+export async function finalizarSyncLocalLote(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  if ((window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') return;
+  if (readSharedSandboxMeta()) return;
+
+  if (failedDiskSyncNifs.size > 0) {
+    for (const nif of Array.from(failedDiskSyncNifs)) {
+      pendingDiskSyncNifs.add(nif);
+    }
+    failedDiskSyncNifs.clear();
+  }
+  pendingGlobaisSync = true;
+  notificarFilaSyncLocal();
+  await drenarFilaSyncLocal();
 }
 
 export interface PoliticaRetencaoRvLocal {
@@ -1879,6 +2048,7 @@ export async function hidratarSqliteNifSobDemanda(nif: string, forcar = false): 
         'X-Evo-Workspace-Id': wsId,
       },
       body: JSON.stringify({ ficheiros }),
+      signal: AbortSignal.timeout(15000),
     });
     if (res.ok) {
       _hydratedNifsMem.add(nifClean);

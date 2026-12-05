@@ -190,17 +190,17 @@ def main():
     env = load_env(os.path.join(base_dir, 'deploy.env'))
     host = env.get('HETZNER_HOST')
     user = env.get('HETZNER_USER', 'root')
-    pw = env.get('HETZNER_PASS')
+    ssh_key = os.path.expanduser(env.get('HETZNER_SSH_KEY', '~/.ssh/hetzner_evogex_ed25519'))
     repo = env.get('GITHUB_REPO', 'https://github.com/gexcel2013-svg/gexcel_evo_efatura.git')
 
-    if not host or not pw:
+    if not host or not os.path.exists(ssh_key):
         print("Credenciais Hetzner em falta no deploy.env")
         sys.exit(1)
 
     ssh = paramiko.SSHClient()
     ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     print(f"A ligar a {user}@{host}...")
-    ssh.connect(host, username=user, password=pw, timeout=20)
+    ssh.connect(host, username=user, key_filename=ssh_key, look_for_keys=False, allow_agent=False, timeout=20)
     sftp = ssh.open_sftp()
 
     # 1. Atualizar código Frontend EVO-06 APENAS no canal DEV (/opt/gexcel/evo06/dev)

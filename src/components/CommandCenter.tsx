@@ -52,8 +52,34 @@ import {
   lerEstadoRealPastaLocalV4,
   purgarNifsAusentesNoServidor,
   sincronizarSqlitesParaPastaLocal,
+  agendarSyncSqliteNifEmSegundoPlano,
+  finalizarSyncLocalLote,
+  obterNifsComSyncLocalPendente,
+  obterContagemSyncLocalPendente,
   tentarRestaurarPermissaoSilenciosaNoClique,
 } from '../lib/localFsBridge';
+
+function isTransientSyncMessage(msg?: string): boolean {
+  if (!msg) return false;
+  const s = msg.trim().toLowerCase();
+  return (
+    s.startsWith('fila sjf') ||
+    s.startsWith('[portal web] na fila') ||
+    s.startsWith('na fila') ||
+    s.startsWith('a iniciar processamento') ||
+    s.startsWith('a processar')
+  );
+}
+
+function limparMensagensTransitorias(map: Record<string, string>): Record<string, string> {
+  const limpo: Record<string, string> = {};
+  for (const [k, v] of Object.entries(map || {})) {
+    if (v && !isTransientSyncMessage(v)) {
+      limpo[k] = v;
+    }
+  }
+  return limpo;
+}
 import { EmpresaSelectorCombobox } from './EmpresaSelectorCombobox';
 import { AssistenteImportacaoPanel } from './AssistenteImportacaoPanel';
 import { TableSearchInput } from './ui/TableSearchInput';
@@ -432,7 +458,7 @@ export default function CommandCenter({
   const [syncStatus, setSyncStatus] = useState<Record<string, string>>(() => {
     try {
       const saved = localStorage.getItem('gexcel_efatura_last_sync_status');
-      return saved ? JSON.parse(saved) : {};
+      return saved ? limparMensagensTransitorias(JSON.parse(saved)) : {};
     } catch {
       return {};
     }
@@ -448,6 +474,9 @@ export default function CommandCenter({
   });
   const [activeJobs, setActiveJobs] = useState<Record<string, string>>({});
   const [batchSyncIds, setBatchSyncIds] = useState<Set<string>>(new Set());
+  const [pendingBatchIds, setPendingBatchIds] = useState<Set<string>>(new Set());
+  const [batchProgress, setBatchProgress] = useState<{ total: number; done: number }>({ total: 0, done: 0 });
+  const [localDiskSyncPending, setLocalDiskSyncPending] = useState<number>(() => obterContagemSyncLocalPendente());
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [versaoMotor, setVersaoMotor] = useState<string>('');
   const [aLigarMotor, setALigarMotor] = useState<boolean>(false);
@@ -585,14 +614,23 @@ export default function CommandCenter({
     }
   }, [apiOnline, isSyncing, carregarPerformance]);
 
-  // Persistir último estado de sincronização das entidades
+  // Persistir último estado de sincronização das entidades (sem estados transitórios de fila)
   useEffect(() => {
     try {
-      localStorage.setItem('gexcel_efatura_last_sync_status', JSON.stringify(syncStatus));
+      localStorage.setItem('gexcel_efatura_last_sync_status', JSON.stringify(limparMensagensTransitorias(syncStatus)));
     } catch (e) {
       console.error("Erro ao guardar histórico de estados:", e);
     }
   }, [syncStatus]);
+
+  useEffect(() => {
+    const onSyncQueue = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ pendentes?: number }>;
+      setLocalDiskSyncPending(typeof customEv.detail?.pendentes === 'number' ? customEv.detail.pendentes : obterContagemSyncLocalPendente());
+    };
+    window.addEventListener('gexcel-local-sync-queue', onSyncQueue);
+    return () => window.removeEventListener('gexcel-local-sync-queue', onSyncQueue);
+  }, []);
 
   // Persistir registos de sincronização parcial / interrompida
   useEffect(() => {
@@ -603,16 +641,28 @@ export default function CommandCenter({
     }
   }, [partialStatus]);
 
-  // Refs para polling e interrupção imediata
+  // Refs para polling, fila controlada de lote e interrupção imediata
   const activeJobsRef = useRef(activeJobs);
   const abortSyncRef = useRef(false);
   const startingNifsRef = useRef<Set<string>>(new Set());
+  const pendingBatchQueueRef = useRef<Entidade[]>([]);
+  const dispatchInFlightCountRef = useRef<number>(0);
+  const isSyncingRef = useRef<boolean>(false);
+  const perfConfigRef = useRef(perfConfig);
+  const matrizInFlightRef = useRef<boolean>(false);
+  const lastMatrixRefreshRef = useRef<number>(0);
   const entidadesRef = useRef(entidades);
   const anoRef = useRef(ano);
   const tipoOperacaoRef = useRef(tipoOperacao);
   useEffect(() => {
     activeJobsRef.current = activeJobs;
   }, [activeJobs]);
+  useEffect(() => {
+    isSyncingRef.current = isSyncing;
+  }, [isSyncing]);
+  useEffect(() => {
+    perfConfigRef.current = perfConfig;
+  }, [perfConfig]);
   useEffect(() => {
     entidadesRef.current = entidades;
   }, [entidades]);
@@ -636,7 +686,14 @@ export default function CommandCenter({
   }, [apiOnline, versaoMotor, onApiStatusChange]);
 
   // Carregar dados agregados da matriz anual da API (Compras ou Vendas)
-  const carregarMatriz = async (anoAlvo: number, tipoAlvo: 'compras' | 'vendas' = tipoOperacao) => {
+  const carregarMatriz = async (
+    anoAlvo: number,
+    tipoAlvo: 'compras' | 'vendas' = tipoOperacao,
+    opcoes?: { pularEstimativas?: boolean }
+  ) => {
+    if (matrizInFlightRef.current) return;
+    matrizInFlightRef.current = true;
+    lastMatrixRefreshRef.current = Date.now();
     setCarregandoMatriz(true);
     try {
       const res = await fetch(`http://127.0.0.1:8015/api/estatisticas/matriz-anual/${anoAlvo}?tipo=${tipoAlvo}`);
@@ -656,6 +713,13 @@ export default function CommandCenter({
           }
           for (const nifIni of startingNifsRef.current) {
             if (nifIni) nifsValidos.add(nifIni);
+          }
+          for (const nifSync of obterNifsComSyncLocalPendente()) {
+            if (nifSync) nifsValidos.add(nifSync);
+          }
+          for (const entPend of pendingBatchQueueRef.current) {
+            const nifPend = (entPend.nif || entPend.nif_cc || '').trim();
+            if (nifPend) nifsValidos.add(nifPend);
           }
 
           const nifsParaPurgar: string[] = [];
@@ -680,18 +744,21 @@ export default function CommandCenter({
       }
 
       // Carregar estimativas inteligentes de volume (SJF - Menor Volume Primeiro)
-      try {
-        const vRes = await fetch(`http://127.0.0.1:8015/api/estatisticas/volume-estimado?ano=${anoAlvo}&tipo=${tipoAlvo}`);
-        if (vRes.ok) {
-          const vData = await vRes.json();
-          setEstimativasVolume(vData.volumes || {});
+      if (!opcoes?.pularEstimativas) {
+        try {
+          const vRes = await fetch(`http://127.0.0.1:8015/api/estatisticas/volume-estimado?ano=${anoAlvo}&tipo=${tipoAlvo}`);
+          if (vRes.ok) {
+            const vData = await vRes.json();
+            setEstimativasVolume(vData.volumes || {});
+          }
+        } catch (ve) {
+          console.error("Erro a carregar estimativas de volume:", ve);
         }
-      } catch (ve) {
-        console.error("Erro a carregar estimativas de volume:", ve);
       }
     } catch (e) {
       console.error("Erro a carregar matriz anual:", e);
     } finally {
+      matrizInFlightRef.current = false;
       setCarregandoMatriz(false);
     }
   };
@@ -1100,10 +1167,33 @@ export default function CommandCenter({
   };
 
   // Funções de Interrupção Controlada (Stop / Cancel)
+  const handleRemoverDaFila = (entId: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const before = pendingBatchQueueRef.current.length;
+    pendingBatchQueueRef.current = pendingBatchQueueRef.current.filter(item => item.id !== entId);
+    if (pendingBatchQueueRef.current.length !== before) {
+      setPendingBatchIds(prev => {
+        const next = new Set(prev);
+        next.delete(entId);
+        return next;
+      });
+      setBatchSyncIds(prev => {
+        const next = new Set(prev);
+        next.delete(entId);
+        return next;
+      });
+      setBatchProgress(prev => ({
+        ...prev,
+        total: Math.max(prev.done, prev.total - 1),
+      }));
+    }
+  };
+
   const handleStopJob = async (jobId: string, entId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     try {
       // Limpeza imediata no estado visual desta linha (sai logo do estado ativo)
+      delete activeJobsRef.current[entId];
       setActiveJobs(prev => {
         const next = { ...prev };
         delete next[entId];
@@ -1119,23 +1209,29 @@ export default function CommandCenter({
         delete next[entId];
         return next;
       });
+      setBatchProgress(prev => (prev.total > 0 ? { ...prev, done: Math.min(prev.total, prev.done + 1) } : prev));
       await fetch(`http://127.0.0.1:8015/api/extracao/parar/${jobId}`, { method: 'POST' });
-      carregarMatriz(ano, tipoOperacao);
+      void despacharProximosDoLoteRef.current();
+      carregarMatriz(anoRef.current, tipoOperacaoRef.current, { pularEstimativas: true });
     } catch (err) {
       console.error("Erro ao parar job:", err);
     }
   };
 
   const handleStopAll = async () => {
-    // 1. Sinalizar aborto imediato para interromper qualquer envio em loop
+    // 1. Sinalizar aborto imediato e esvaziar a fila controlada do lote
     abortSyncRef.current = true;
+    pendingBatchQueueRef.current = [];
+    setPendingBatchIds(new Set());
+    setBatchProgress({ total: 0, done: 0 });
 
     // 2. Limpar instantaneamente todo o estado visual de execução (volta imediatamente ao estado inicial)
+    isSyncingRef.current = false;
     setIsSyncing(false);
     setActiveJobs({});
     activeJobsRef.current = {};
     setJobsProgress({});
-    setSyncStatus({});
+    setSyncStatus(prev => limparMensagensTransitorias(prev));
     setBatchSyncIds(new Set());
 
     // 3. Notificar o backend para abortar workers e esvaziar a fila SJF
@@ -1145,150 +1241,287 @@ export default function CommandCenter({
       console.error("Erro ao parar todas as tarefas:", err);
     }
 
-    // 4. Refrescar Matriz para refletir os registos já guardados na BD
-    carregarMatriz(ano, tipoOperacao);
+    // 4. Garantir gravação local das empresas já concluídas e refrescar Matriz
+    void finalizarSyncLocalLote().finally(() => {
+      carregarMatriz(anoRef.current, tipoOperacaoRef.current);
+    });
   };
 
-  // Polling Effect para monitorizar o progresso dos Jobs na API Python
+  const despacharProximosDoLoteRef = useRef<() => Promise<void>>(async () => {});
+
+  // Polling Effect em Lote para monitorizar o progresso dos Jobs na API Python sem bloqueio
   useEffect(() => {
     let isPollingTick = false;
 
     const interval = setInterval(async () => {
       if (isPollingTick) return;
       if (abortSyncRef.current) {
-        setIsSyncing(false);
-        setBatchSyncIds(new Set());
+        if (isSyncingRef.current) {
+          isSyncingRef.current = false;
+          setIsSyncing(false);
+          setBatchSyncIds(new Set());
+          setBatchProgress({ total: 0, done: 0 });
+        }
         return;
       }
+
       const jobs = Object.entries(activeJobsRef.current);
       if (jobs.length === 0) {
-        setIsSyncing(false);
-        setBatchSyncIds(new Set());
+        if (pendingBatchQueueRef.current.length > 0) {
+          void despacharProximosDoLoteRef.current();
+          return;
+        }
+        if (dispatchInFlightCountRef.current > 0) {
+          return;
+        }
+        if (isSyncingRef.current) {
+          isSyncingRef.current = false;
+          setIsSyncing(false);
+          setBatchSyncIds(new Set());
+          setBatchProgress({ total: 0, done: 0 });
+          void finalizarSyncLocalLote().finally(() => {
+            carregarMatriz(anoRef.current, tipoOperacaoRef.current);
+          });
+        }
         return;
       }
-      
+
       isPollingTick = true;
-      setIsSyncing(true);
-      let shouldRefreshMatrix = false;
+      if (!isSyncingRef.current) {
+        isSyncingRef.current = true;
+        setIsSyncing(true);
+      }
 
       try {
-        for (const [entId, jobId] of jobs) {
-          try {
-            const res = await fetch(`http://127.0.0.1:8015/api/extracao/status/${jobId}`);
-            if (res.ok) {
-              const data = await res.json();
-              const ent = entidades.find(e => e.id === entId);
-              const nifReal = ent ? (ent.nif || ent.nif_cc || '').trim() : '';
-              
-              setSyncStatus(prev => ({ 
-                ...prev, 
-                [entId]: data.mensagem || data.status 
-              }));
+        const anoAtualPoll = anoRef.current;
+        const tipoAtualPoll = tipoOperacaoRef.current;
+        const entidadesAtuais = entidadesRef.current;
+        const jobMapByEnt: Record<string, { status: 'ok' | 'missing'; data?: any }> = {};
 
-              // Atualiza progresso quantitativo em tempo real
-              setJobsProgress(prev => ({
-                ...prev,
-                [entId]: {
-                  status: data.status,
-                  mensagem: data.mensagem || '',
-                  docs: data.docs_atuais || 0,
-                  total: data.total_esperado || 0,
-                  pct: data.percentagem || 0,
-                  fase: data.fase,
-                  mes_ativo: data.mes_ativo,
-                  ano_ativo: data.ano_ativo,
-                  sub_atuais: data.sub_atuais,
-                  sub_total: data.sub_total,
-                  parcial: Boolean(data.parcial)
-                }
-              }));
-              
-              if (data.status === 'interrompido' || data.status === 'cancelado' || data.parcial) {
-                if (nifReal && data.docs_atuais > 0) {
-                  const pKey = `${nifReal}_${ano}_${tipoOperacao}`;
-                  setPartialStatus(prev => ({
-                    ...prev,
-                    [pKey]: {
-                      nif: nifReal,
-                      ano,
-                      tipo: tipoOperacao,
-                      docs: data.docs_atuais || 0,
-                      total: data.total_esperado || 0,
-                      data: new Date().toLocaleTimeString('pt-PT')
-                    }
-                  }));
-                }
-                if (nifReal && (data.status === 'interrompido' || data.parcial)) {
-                  await sincronizarSqlitesParaPastaLocal(nifReal, false);
-                }
-                delete activeJobsRef.current[entId];
-                setActiveJobs(prev => {
-                  const next = { ...prev };
-                  delete next[entId];
-                  return next;
-                });
-                shouldRefreshMatrix = true;
-              } else if (data.status === 'concluido') {
-                if (nifReal) {
-                  // Sincronização 100% terminada: limpa flag parcial deste NIF e grava SQLite local antes de atualizar matriz
-                  const pKey = `${nifReal}_${ano}_${tipoOperacao}`;
-                  setPartialStatus(prev => {
-                    const next = { ...prev };
-                    delete next[pKey];
-                    return next;
-                  });
-                  await sincronizarSqlitesParaPastaLocal(nifReal, false);
-                }
-                delete activeJobsRef.current[entId];
-                setActiveJobs(prev => {
-                  const next = { ...prev };
-                  delete next[entId];
-                  return next;
-                });
-                shouldRefreshMatrix = true;
-              } else if (data.status === 'erro') {
-                const errMsg = data.mensagem || data.erro || 'Falha na comunicação com a AT';
-                const tipoErro = data.tipo_erro || 'outro';
-                const badgeLabel = data.badge_label || 'Erro AT';
-                const detalheErro = data.erro || errMsg;
-
-                setEntidadeErros(prev => ({
-                  ...prev,
-                  [entId]: {
-                    tipo_erro: tipoErro,
-                    badge_label: badgeLabel,
-                    mensagem: errMsg,
-                    detalhe: detalheErro,
-                  }
-                }));
-
-                setSyncStatus(prev => ({
-                  ...prev,
-                  [entId]: `Erro: ${badgeLabel}`
-                }));
-                setActiveJobs(prev => {
-                  const next = { ...prev };
-                  delete next[entId];
-                  return next;
-                });
-                shouldRefreshMatrix = true;
+        // 1. Consulta única em lote (POST /api/extracao/status-lote) com fallback paralelo para motores antigos
+        let usouLote = false;
+        try {
+          const loteRes = await fetch("http://127.0.0.1:8015/api/extracao/status-lote", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ job_ids: jobs.map(([, jid]) => jid) }),
+            signal: AbortSignal.timeout(15000),
+          });
+          if (loteRes.ok) {
+            const loteData = await loteRes.json();
+            const jobsResp: Record<string, any> = loteData.jobs || {};
+            const missingSet = new Set<string>(Array.isArray(loteData.missing) ? loteData.missing : []);
+            for (const [entId, jobId] of jobs) {
+              if (jobsResp[jobId]) {
+                jobMapByEnt[entId] = { status: 'ok', data: jobsResp[jobId] };
+              } else if (missingSet.has(jobId)) {
+                jobMapByEnt[entId] = { status: 'missing' };
               }
-            } else if (res.status === 404) {
-              // Se o job não existe no servidor (ex: motor reiniciado), remove da lista ativa e atualiza matriz
-              setActiveJobs(prev => {
-                const next = { ...prev };
-                delete next[entId];
-                return next;
-              });
-              shouldRefreshMatrix = true;
             }
-          } catch (err) {
-             console.error("Erro no polling do job", jobId, err);
+            usouLote = true;
+          } else if (loteRes.status !== 404 && loteRes.status !== 405) {
+            // Erro temporário de rede/servidor: tenta no próximo tick sem descartar jobs
+            return;
+          }
+        } catch {
+          // Tenta fallback apenas se não estiver em aborto
+        }
+
+        if (!usouLote) {
+          const filaJobs = [...jobs];
+          const workers = Array.from({ length: Math.min(6, filaJobs.length) }, async () => {
+            while (filaJobs.length > 0) {
+              const pair = filaJobs.shift();
+              if (!pair) break;
+              const [entId, jobId] = pair;
+              try {
+                const res = await fetch(
+                  `http://127.0.0.1:8015/api/extracao/status/${jobId}?skip_auto_sync=1&leve=true`,
+                  { signal: AbortSignal.timeout(10000) }
+                );
+                if (res.ok) {
+                  jobMapByEnt[entId] = { status: 'ok', data: await res.json() };
+                } else if (res.status === 404) {
+                  jobMapByEnt[entId] = { status: 'missing' };
+                }
+              } catch {
+                // Ignora erro transitório neste tick
+              }
+            }
+          });
+          await Promise.all(workers);
+        }
+
+        const statusUpdates: Record<string, string> = {};
+        const statusRemovals: string[] = [];
+        const progressUpdates: Record<string, JobProgressInfo> = {};
+        const progressRemovals: string[] = [];
+        const activeRemovals: string[] = [];
+        const errorUpdates: Record<string, { tipo_erro: string; badge_label: string; mensagem: string; detalhe: string }> = {};
+        const partialUpdates: Record<string, PartialSyncInfo> = {};
+        const partialRemovals: string[] = [];
+        let completedDelta = 0;
+        let shouldRefreshMatrix = false;
+
+        for (const [entId] of jobs) {
+          const resultado = jobMapByEnt[entId];
+          if (!resultado) continue;
+
+          const ent = entidadesAtuais.find(e => e.id === entId);
+          const nifReal = ent ? (ent.nif || ent.nif_cc || '').trim() : '';
+
+          if (resultado.status === 'missing') {
+            activeRemovals.push(entId);
+            progressRemovals.push(entId);
+            statusRemovals.push(entId);
+            completedDelta += 1;
+            shouldRefreshMatrix = true;
+            continue;
+          }
+
+          const data = resultado.data;
+          if (!data) continue;
+
+          if (data.status === 'concluido') {
+            // 1. Registar NIF na fila de gravação local ANTES de remover de activeJobs (protege carregarMatriz)
+            if (nifReal) {
+              const pKey = `${nifReal}_${anoAtualPoll}_${tipoAtualPoll}`;
+              partialRemovals.push(pKey);
+              agendarSyncSqliteNifEmSegundoPlano(nifReal, false);
+            }
+            statusUpdates[entId] = data.mensagem || 'Concluído com sucesso.';
+            activeRemovals.push(entId);
+            progressRemovals.push(entId);
+            completedDelta += 1;
+            shouldRefreshMatrix = true;
+          } else if (data.status === 'interrompido' || data.status === 'cancelado' || data.parcial) {
+            if (nifReal && data.docs_atuais > 0) {
+              const pKey = `${nifReal}_${anoAtualPoll}_${tipoAtualPoll}`;
+              partialUpdates[pKey] = {
+                nif: nifReal,
+                ano: anoAtualPoll,
+                tipo: tipoAtualPoll,
+                docs: data.docs_atuais || 0,
+                total: data.total_esperado || 0,
+                data: new Date().toLocaleTimeString('pt-PT'),
+              };
+            }
+            if (nifReal && (data.status === 'interrompido' || data.parcial)) {
+              agendarSyncSqliteNifEmSegundoPlano(nifReal, false);
+            }
+            statusUpdates[entId] = data.mensagem || (data.status === 'cancelado' ? 'Interrompido' : 'Parcial');
+            activeRemovals.push(entId);
+            progressRemovals.push(entId);
+            completedDelta += 1;
+            shouldRefreshMatrix = true;
+          } else if (data.status === 'erro') {
+            const errMsg = data.mensagem || data.erro || 'Falha na comunicação com a AT';
+            const tipoErro = data.tipo_erro || 'outro';
+            const badgeLabel = data.badge_label || 'Erro AT';
+            const detalheErro = data.erro || errMsg;
+
+            errorUpdates[entId] = {
+              tipo_erro: tipoErro,
+              badge_label: badgeLabel,
+              mensagem: errMsg,
+              detalhe: detalheErro,
+            };
+            statusUpdates[entId] = `Erro: ${badgeLabel}`;
+            activeRemovals.push(entId);
+            progressRemovals.push(entId);
+            completedDelta += 1;
+            shouldRefreshMatrix = true;
+          } else {
+            statusUpdates[entId] = data.mensagem || data.status;
+            progressUpdates[entId] = {
+              status: data.status,
+              mensagem: data.mensagem || '',
+              docs: data.docs_atuais || 0,
+              total: data.total_esperado || 0,
+              pct: data.percentagem || 0,
+              fase: data.fase,
+              mes_ativo: data.mes_ativo,
+              ano_ativo: data.ano_ativo,
+              sub_atuais: data.sub_atuais,
+              sub_total: data.sub_total,
+              parcial: Boolean(data.parcial),
+            };
           }
         }
 
-        if (shouldRefreshMatrix) {
-          carregarMatriz(ano, tipoOperacao);
+        // 2. Aplicar imediatamente todas as remoções em activeJobsRef e num único batch de estado React
+        if (activeRemovals.length > 0) {
+          for (const entId of activeRemovals) {
+            delete activeJobsRef.current[entId];
+          }
+          setActiveJobs(prev => {
+            const next = { ...prev };
+            for (const entId of activeRemovals) delete next[entId];
+            return next;
+          });
+        }
+
+        if (Object.keys(progressUpdates).length > 0 || progressRemovals.length > 0) {
+          setJobsProgress(prev => {
+            const next = { ...prev, ...progressUpdates };
+            for (const entId of progressRemovals) delete next[entId];
+            return next;
+          });
+        }
+
+        if (Object.keys(statusUpdates).length > 0 || statusRemovals.length > 0) {
+          setSyncStatus(prev => {
+            const next = { ...prev, ...statusUpdates };
+            for (const entId of statusRemovals) {
+              if (isTransientSyncMessage(next[entId])) {
+                delete next[entId];
+              }
+            }
+            return next;
+          });
+        }
+
+        if (Object.keys(errorUpdates).length > 0) {
+          setEntidadeErros(prev => ({ ...prev, ...errorUpdates }));
+        }
+
+        if (Object.keys(partialUpdates).length > 0 || partialRemovals.length > 0) {
+          setPartialStatus(prev => {
+            const next = { ...prev, ...partialUpdates };
+            for (const pk of partialRemovals) delete next[pk];
+            return next;
+          });
+        }
+
+        if (completedDelta > 0) {
+          setBatchProgress(prev =>
+            prev.total > 0
+              ? { ...prev, done: Math.min(prev.total, prev.done + completedDelta) }
+              : prev
+          );
+        }
+
+        // 3. Reabastecer imediatamente a janela de execução com as próximas empresas da fila controlada
+        if (!abortSyncRef.current && pendingBatchQueueRef.current.length > 0) {
+          void despacharProximosDoLoteRef.current();
+        }
+
+        // 4. Atualizar a matriz com throttle durante o lote (ou imediatamente ao concluir o lote)
+        const terminouTudoAgora =
+          Object.keys(activeJobsRef.current).length === 0 &&
+          pendingBatchQueueRef.current.length === 0 &&
+          dispatchInFlightCountRef.current === 0;
+
+        if (terminouTudoAgora) {
+          isSyncingRef.current = false;
+          setIsSyncing(false);
+          setBatchSyncIds(new Set());
+          setBatchProgress({ total: 0, done: 0 });
+          void finalizarSyncLocalLote().finally(() => {
+            carregarMatriz(anoAtualPoll, tipoAtualPoll);
+          });
+        } else if (shouldRefreshMatrix && Date.now() - lastMatrixRefreshRef.current >= 3500) {
+          void carregarMatriz(anoAtualPoll, tipoAtualPoll, { pularEstimativas: true });
         }
       } finally {
         isPollingTick = false;
@@ -1296,7 +1529,7 @@ export default function CommandCenter({
     }, 1200);
 
     return () => clearInterval(interval);
-  }, [ano, tipoOperacao, entidades]);
+  }, []);
 
   // Classificador de Estado Oficial por Entidade
   const getEntityStatusInfo = (ent: Entidade) => {
@@ -1318,6 +1551,15 @@ export default function CommandCenter({
         progress: prog || { status: 'a_executar', mensagem: '', docs: 0, total: 0, pct: 0 },
         jobId: activeJobs[ent.id],
         priority: 0,
+      };
+    }
+
+    if (pendingBatchIds.has(ent.id)) {
+      return {
+        type: 'queued' as const,
+        label: 'Na fila (lote)',
+        detail: 'Aguarda vaga automática para extração neste lote.',
+        priority: 0.5,
       };
     }
 
@@ -1460,7 +1702,7 @@ export default function CommandCenter({
       };
     }
 
-    if (lastSync) {
+    if (lastSync && !isTransientSyncMessage(lastSync)) {
       const lsLower = lastSync.toLowerCase();
       if (lsLower.includes('interrompido') || lsLower.includes('parcial')) {
         return {
@@ -1561,11 +1803,10 @@ export default function CommandCenter({
         if (aInBatch && !bInBatch) return -1;
         if (!aInBatch && bInBatch) return 1;
         if (aInBatch && bInBatch) {
-          // Dentro do lote ativo, priorizar as que estão a executar no momento
-          const aActive = Boolean(activeJobs[a.id]);
-          const bActive = Boolean(activeJobs[b.id]);
-          if (aActive && !bActive) return -1;
-          if (!aActive && bActive) return 1;
+          // Dentro do lote ativo: a executar (0) -> na fila do lote (1) -> concluídas/outras (2)
+          const aRank = activeJobs[a.id] ? 0 : pendingBatchIds.has(a.id) ? 1 : 2;
+          const bRank = activeJobs[b.id] ? 0 : pendingBatchIds.has(b.id) ? 1 : 2;
+          if (aRank !== bRank) return aRank - bRank;
         }
       }
 
@@ -1603,7 +1844,7 @@ export default function CommandCenter({
 
       return sortDir === 'asc' ? comp : -comp;
     });
-  }, [entidades, nifFiltroEmpresa, pesquisaTabela, matriz, ultimasExecucoes, estimativasVolume, senhasInvalidas, entidades2fa, activeJobs, syncStatus, entidadeErros, sortCol, sortDir, batchSyncIds]);
+  }, [entidades, nifFiltroEmpresa, pesquisaTabela, matriz, ultimasExecucoes, estimativasVolume, senhasInvalidas, entidades2fa, activeJobs, pendingBatchIds, syncStatus, entidadeErros, sortCol, sortDir, batchSyncIds]);
 
   // Totais agregados calculados para a barra de rodapé e contadores mensais
   const { totalGeralDocs, totaisPorMes } = useMemo(() => {
@@ -1667,18 +1908,29 @@ export default function CommandCenter({
   // Iniciação individual resiliente com enriquecimento de tipos de erro
   const iniciarExtracaoParaEntidade = async (
     ent: Entidade,
-    opcoes?: { forcarScraper?: boolean; dataIni?: string; dataFim?: string }
-  ) => {
+    opcoes?: { forcarScraper?: boolean; dataIni?: string; dataFim?: string; pularVerificacaoPasta?: boolean }
+  ): Promise<boolean> => {
     try {
       const rawSess = sessionStorage.getItem('gexcel_evo06_auth_session');
       const parsedSess = rawSess ? JSON.parse(rawSess) : null;
       if (!parsedSess || !parsedSess.token || !parsedSess.username) {
         window.dispatchEvent(new Event('gexcel-evo06-logout'));
-        return;
+        return false;
       }
     } catch {
       window.dispatchEvent(new Event('gexcel-evo06-logout'));
-      return;
+      return false;
+    }
+
+    // Se estava na fila pendente do lote (ex: clique manual em Play), remove da fila para não duplicar
+    if (pendingBatchQueueRef.current.some(item => item.id === ent.id)) {
+      pendingBatchQueueRef.current = pendingBatchQueueRef.current.filter(item => item.id !== ent.id);
+      setPendingBatchIds(prev => {
+        if (!prev.has(ent.id)) return prev;
+        const next = new Set(prev);
+        next.delete(ent.id);
+        return next;
+      });
     }
 
     const nifParaEnviar = (ent.nif || ent.nif_cc || '').trim();
@@ -1688,13 +1940,15 @@ export default function CommandCenter({
 
     startingNifsRef.current.add(nifParaEnviar);
     try {
-      const acessoLocalOk = await garantirAcessoPastaLocalNoClique();
-      if (!acessoLocalOk && typeof (window as any).showDirectoryPicker === 'function' && getMotorSource() !== 'local') {
-        setSyncStatus(prev => ({
-          ...prev,
-          [ent.id]: 'Cancelado: selecione a pasta Dados_evoGex local para gravar os ficheiros.'
-        }));
-        return;
+      if (!opcoes?.pularVerificacaoPasta) {
+        const acessoLocalOk = await garantirAcessoPastaLocalNoClique();
+        if (!acessoLocalOk && typeof (window as any).showDirectoryPicker === 'function' && getMotorSource() !== 'local') {
+          setSyncStatus(prev => ({
+            ...prev,
+            [ent.id]: 'Cancelado: selecione a pasta Dados_evoGex local para gravar os ficheiros.'
+          }));
+          return false;
+        }
       }
 
       if (getMotorSource() !== 'local' && nifParaEnviar) {
@@ -1708,7 +1962,7 @@ export default function CommandCenter({
           ...prev, 
           [ent.id]: `Bloqueado: Senha Inválida (${mot})` 
         }));
-        return;
+        return false;
       }
 
       if (entidades2fa[nifParaEnviar]?.estado === 'bloqueado_2fa') {
@@ -1716,7 +1970,7 @@ export default function CommandCenter({
           ...prev,
           [ent.id]: '2FA Bloqueado (proteção automática ativa)'
         }));
-        return;
+        return false;
       }
 
       // Limpar erros anteriores desta entidade ao reiniciar
@@ -1748,15 +2002,17 @@ export default function CommandCenter({
       const res = await fetch("http://127.0.0.1:8015/api/extracao/iniciar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(25000),
       });
 
       if (res.ok) {
         const data = await res.json();
         activeJobsRef.current = { ...activeJobsRef.current, [ent.id]: data.job_id };
         setActiveJobs(prev => ({ ...prev, [ent.id]: data.job_id }));
+        return true;
       } else {
-        const err = await res.json();
+        const err = await res.json().catch(() => ({}));
         const msg = err.detail?.mensagem || err.detail || 'Falha na API';
         const tipoErro = err.detail?.tipo_erro || 'outro';
         const badgeLabel = err.detail?.badge_label || 'Erro AT';
@@ -1773,14 +2029,78 @@ export default function CommandCenter({
         }));
 
         setSyncStatus(prev => ({ ...prev, [ent.id]: `Erro: ${badgeLabel}` }));
+        return false;
       }
     } catch (err: any) {
       const netMsg = err.message || 'Sem Ligação à API (Porta 8015)';
       setSyncStatus(prev => ({ ...prev, [ent.id]: `Erro: ${netMsg}` }));
+      return false;
     } finally {
       startingNifsRef.current.delete(nifParaEnviar);
     }
   };
+
+  // Bomba de despacho com janela deslizante: mantém o servidor 100% alimentado sem saturar threads nem browser
+  const despacharProximosDoLote = async () => {
+    if (abortSyncRef.current) return;
+    if (pendingBatchQueueRef.current.length === 0) return;
+
+    const janelaMaxima = Math.max(8, Math.min(16, (perfConfigRef.current.current_limit || 4) * 2 + 2));
+    const emCurso = Object.keys(activeJobsRef.current).length + dispatchInFlightCountRef.current;
+    const vagas = Math.max(0, janelaMaxima - emCurso);
+    if (vagas <= 0) return;
+
+    const lote = pendingBatchQueueRef.current.splice(0, vagas);
+    if (lote.length === 0) return;
+
+    const loteIds = new Set(lote.map(e => e.id));
+    setPendingBatchIds(prev => {
+      const next = new Set(prev);
+      for (const id of loteIds) next.delete(id);
+      return next;
+    });
+
+    dispatchInFlightCountRef.current += lote.length;
+    try {
+      const filaLocal = [...lote];
+      const concurrency = Math.min(4, filaLocal.length);
+      let puladosOuErro = 0;
+
+      const workers = Array.from({ length: concurrency }, async () => {
+        while (filaLocal.length > 0 && !abortSyncRef.current) {
+          const ent = filaLocal.shift();
+          if (!ent) break;
+          const iniciou = await iniciarExtracaoParaEntidade(ent, { pularVerificacaoPasta: true });
+          if (!iniciou) {
+            puladosOuErro += 1;
+          }
+        }
+      });
+
+      await Promise.all(workers);
+
+      if (puladosOuErro > 0) {
+        setBatchProgress(prev =>
+          prev.total > 0
+            ? { ...prev, done: Math.min(prev.total, prev.done + puladosOuErro) }
+            : prev
+        );
+      }
+    } finally {
+      dispatchInFlightCountRef.current = Math.max(0, dispatchInFlightCountRef.current - lote.length);
+      if (
+        !abortSyncRef.current &&
+        pendingBatchQueueRef.current.length > 0 &&
+        Object.keys(activeJobsRef.current).length + dispatchInFlightCountRef.current < janelaMaxima
+      ) {
+        void despacharProximosDoLote();
+      }
+    }
+  };
+
+  useEffect(() => {
+    despacharProximosDoLoteRef.current = despacharProximosDoLote;
+  });
 
   const handleTentarNovamente = (nif: string, entId?: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -1903,21 +2223,27 @@ export default function CommandCenter({
         return (a.nomecli || '').localeCompare(b.nomecli || '');
       });
 
+    if (entidadesParaSincronizar.length === 0) {
+      isSyncingRef.current = false;
+      setIsSyncing(false);
+      setBatchSyncIds(new Set());
+      setBatchProgress({ total: 0, done: 0 });
+      return;
+    }
+
     if (entidadesParaSincronizar.length > 1) {
       setBatchSyncIds(new Set(entidadesParaSincronizar.map(e => e.id)));
     } else {
       setBatchSyncIds(new Set());
     }
 
-    for (const ent of entidadesParaSincronizar) {
-      if (abortSyncRef.current) break;
-      await iniciarExtracaoParaEntidade(ent);
-    }
+    isSyncingRef.current = true;
+    setIsSyncing(true);
+    setBatchProgress({ total: entidadesParaSincronizar.length, done: 0 });
+    pendingBatchQueueRef.current = [...entidadesParaSincronizar];
+    setPendingBatchIds(new Set(entidadesParaSincronizar.map(e => e.id)));
 
-      if (Object.keys(activeJobsRef.current).length === 0) {
-        setBatchSyncIds(new Set());
-        setIsSyncing(false);
-      }
+    void despacharProximosDoLote();
     } finally {
       for (const n of nifsLote) {
         startingNifsRef.current.delete(n);
@@ -1962,21 +2288,39 @@ export default function CommandCenter({
             <span>{assistenteAberto ? 'Ocultar Assistente' : 'Assistente Passo a Passo'}</span>
           </button>
 
-          {/* Indicador Automático de Processamento Paralelo (100% Autónomo na Cloud) */}
-          {apiOnline && (perfConfig.active_workers > 0 || (perfConfig.queue_waiting || 0) > 0) && (
+          {/* Indicador Automático de Processamento Paralelo e Progresso Real do Lote */}
+          {apiOnline && (perfConfig.active_workers > 0 || (perfConfig.queue_waiting || 0) > 0 || pendingBatchIds.size > 0) && (
             <div className="flex items-center space-x-2 bg-card border border-border px-3 py-1.5 rounded-full text-xs font-mono shadow-2xs select-none">
               <Zap className="w-3.5 h-3.5 text-amber-500 animate-pulse" />
               <span className="font-semibold text-foreground">
                 {perfConfig.active_workers} em paralelo
               </span>
-              {(perfConfig.queue_waiting || 0) > 0 && (
+              {((perfConfig.queue_waiting || 0) + pendingBatchIds.size) > 0 && (
                 <>
                   <span className="text-muted-foreground/40 text-[10px]">·</span>
-                  <span className="text-amber-500 text-[11px]">
-                    {perfConfig.queue_waiting} na fila
+                  <span className="text-amber-600 dark:text-amber-400 text-[11px] font-semibold">
+                    {(perfConfig.queue_waiting || 0) + pendingBatchIds.size} na fila
                   </span>
                 </>
               )}
+              {batchProgress.total > 1 && (
+                <>
+                  <span className="text-muted-foreground/40 text-[10px]">·</span>
+                  <span className="text-[#0284c7] dark:text-sky-400 text-[11px] font-bold tabular-nums">
+                    {batchProgress.done}/{batchProgress.total}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+
+          {apiOnline && localDiskSyncPending > 0 && (
+            <div
+              className="flex items-center space-x-1.5 bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800 text-[#0284c7] dark:text-sky-300 px-2.5 py-1.5 rounded-full text-[11px] font-mono font-semibold shadow-2xs select-none"
+              title="A gravar automaticamente as bases de dados concluídas na pasta local do escritório"
+            >
+              <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+              <span>A gravar pasta local ({localDiskSyncPending})</span>
             </div>
           )}
 
@@ -2946,6 +3290,26 @@ export default function CommandCenter({
                           </div>
                         )}
 
+                        {statusInfo.type === 'queued' && (
+                          <div className="flex items-center justify-end space-x-1.5 text-left">
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded text-[9.5px] font-mono border bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-800 shadow-2xs font-semibold"
+                              title={statusInfo.detail}
+                            >
+                              <Clock className="w-2.5 h-2.5 mr-1 shrink-0" />
+                              <span>{statusInfo.label}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => handleRemoverDaFila(ent.id, e)}
+                              className="p-0.5 rounded bg-slate-100 dark:bg-[#132233] hover:bg-rose-50 dark:hover:bg-[#2a1219] text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-300 dark:border-[#222f3e] cursor-pointer shrink-0"
+                              title="Remover esta empresa da fila deste lote"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        )}
+
                         {statusInfo.type === 'partial' && (
                           <div 
                             className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono border bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/40 shadow-2xs font-semibold ring-1 ring-amber-500/20 cursor-help whitespace-normal text-left"
@@ -3154,6 +3518,15 @@ export default function CommandCenter({
                           >
                             <Check className="w-2.5 h-2.5 mr-1 shrink-0 opacity-70" />
                             <span>Sincronizado</span>
+                          </span>
+                        )}
+
+                        {statusInfo.type === 'info' && (
+                          <span
+                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-mono border bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#222f3e]"
+                            title={statusInfo.detail}
+                          >
+                            <span>{statusInfo.label}</span>
                           </span>
                         )}
 

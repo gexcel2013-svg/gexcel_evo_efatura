@@ -227,6 +227,9 @@ function inspecionarRespostaESincronizarSqlite(pathPart: string, res: Response) 
     void sincronizarSqlitesParaPastaLocal();
     return;
   }
+  if (pathPart.startsWith('/api/extracao/status-lote') || pathPart.includes('skip_auto_sync=1')) {
+    return;
+  }
   if (
     pathPart.startsWith('/api/extracao/status/') ||
     pathPart.startsWith('/api/jobs/') ||
