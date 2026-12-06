@@ -72,6 +72,12 @@ function getDefaultDownloadUrl(ch: "dev" | "beta" | "stable"): string {
   return "https://downloads.evogex.com/evoGex_Conector_Local_Setup.exe";
 }
 
+function getConnectorManifestUrl(ch: "dev" | "beta" | "stable"): string {
+  if (ch === "dev") return "https://downloads.evogex.com/dev/conector_manifest.json";
+  if (ch === "beta") return "https://downloads.evogex.com/beta/conector_manifest.json";
+  return "https://downloads.evogex.com/conector_manifest.json";
+}
+
 function getInitialBundleSignature(): string {
   if (typeof document === "undefined") return "";
   const scripts = Array.from(document.querySelectorAll('script[src*="/assets/"]'));
@@ -210,7 +216,7 @@ export function EvoVersionWatchBadge({
       }
       try {
         const ctrl = new AbortController();
-        const t = window.setTimeout(() => ctrl.abort(), 1600);
+        const t = window.setTimeout(() => ctrl.abort(), 3500);
         let hData: Record<string, unknown> | null = null;
         try {
           const hRes = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/health`, {
@@ -245,6 +251,7 @@ export function EvoVersionWatchBadge({
 
         let latestVer = installedVer;
         let fullZipUrl = getDefaultDownloadUrl(connCh);
+        let foundRemote = false;
 
         // 1. Consulta leve à Hetzner via rota /api/bridge/connector-latest (mesma origem, sem CORS)
         try {
@@ -263,36 +270,68 @@ export function EvoVersionWatchBadge({
                 if (dlUrl) {
                   fullZipUrl = String(dlUrl);
                 }
+                foundRemote = true;
               }
             }
           } finally {
             window.clearTimeout(tLat);
           }
         } catch {
-          // Fallback direto no próprio Conector Local se já suportar check-update
-          if (autoUpd) {
+          // segue para fallback universal em downloads.evogex.com
+        }
+
+        // 2. Fallback universal direto em downloads.evogex.com (CORS * ativo, funciona em qualquer app)
+        if (!foundRemote) {
+          try {
+            const ctrlMan = new AbortController();
+            const tMan = window.setTimeout(() => ctrlMan.abort(), 3500);
             try {
-              const ctrlChk = new AbortController();
-              const tChk = window.setTimeout(() => ctrlChk.abort(), 4500);
-              try {
-                const chkRes = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/check-update`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json", "X-Evo-Local-Only": "1" },
-                  body: JSON.stringify({ apply: false }),
-                  signal: ctrlChk.signal,
-                });
-                if (chkRes.ok) {
-                  const chkJson = (await chkRes.json().catch(() => null)) as Record<string, unknown> | null;
-                  if (chkJson?.latest_version) {
-                    latestVer = String(chkJson.latest_version).trim();
+              const manRes = await fetch(`${getConnectorManifestUrl(connCh)}?t=${Date.now()}`, {
+                cache: "no-store",
+                signal: ctrlMan.signal,
+              });
+              if (manRes.ok) {
+                const manJson = (await manRes.json().catch(() => null)) as Record<string, unknown> | null;
+                if (manJson?.version) {
+                  latestVer = String(manJson.version).trim();
+                  const dlUrl = manJson.installer_url || manJson.full_zip_url;
+                  if (dlUrl) {
+                    fullZipUrl = String(dlUrl);
                   }
+                  foundRemote = true;
                 }
-              } finally {
-                window.clearTimeout(tChk);
               }
-            } catch {
-              // ignore
+            } finally {
+              window.clearTimeout(tMan);
             }
+          } catch {
+            // segue para fallback no próprio Conector Local
+          }
+        }
+
+        // 3. Fallback direto no próprio Conector Local se já suportar check-update
+        if (!foundRemote && autoUpd) {
+          try {
+            const ctrlChk = new AbortController();
+            const tChk = window.setTimeout(() => ctrlChk.abort(), 4500);
+            try {
+              const chkRes = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/check-update`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Evo-Local-Only": "1" },
+                body: JSON.stringify({ apply: false }),
+                signal: ctrlChk.signal,
+              });
+              if (chkRes.ok) {
+                const chkJson = (await chkRes.json().catch(() => null)) as Record<string, unknown> | null;
+                if (chkJson?.latest_version) {
+                  latestVer = String(chkJson.latest_version).trim();
+                }
+              }
+            } finally {
+              window.clearTimeout(tChk);
+            }
+          } catch {
+            // ignore
           }
         }
 
