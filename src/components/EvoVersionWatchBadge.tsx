@@ -17,6 +17,7 @@ interface ConnectorState {
   autoUpdate: boolean;
   fullZipUrl: string;
   updateAvailable: boolean;
+  needsChannelSwitch: boolean;
 }
 
 interface EvoVersionWatchBadgeProps {
@@ -111,6 +112,7 @@ export function EvoVersionWatchBadge({
     autoUpdate: false,
     fullZipUrl: getDefaultDownloadUrl(normalizeConnectorChannel(undefined, activeChannel)),
     updateAvailable: false,
+    needsChannelSwitch: false,
   });
   const [connectorChecking, setConnectorChecking] = useState(false);
   const [connectorJustCheckedOk, setConnectorJustCheckedOk] = useState(false);
@@ -245,7 +247,13 @@ export function EvoVersionWatchBadge({
 
         const installedVer = String(hData.version || "").trim();
         const autoUpd = Boolean(hData.auto_update);
-        const connCh = normalizeConnectorChannel(String(hData.channel || ""), activeChannel);
+        const appCh = normalizeConnectorChannel(undefined, activeChannel);
+        const installedCh = normalizeConnectorChannel(String(hData.channel || ""), activeChannel);
+        const connCh = appCh === "dev" ? "dev" : installedCh;
+        const needsSwitch =
+          appCh === "dev" &&
+          installedCh !== "dev" &&
+          compareSemver(installedVer, "2.5.21") < 0;
 
         let latestVer = installedVer;
         let fullZipUrl = getDefaultDownloadUrl(connCh);
@@ -342,9 +350,10 @@ export function EvoVersionWatchBadge({
           autoUpdate: autoUpd,
           fullZipUrl,
           updateAvailable: hasUpdate,
+          needsChannelSwitch: hasUpdate && needsSwitch,
         });
         if (hasUpdate) {
-          if (autoUpd) {
+          if (autoUpd && !needsSwitch) {
             let cooldownActive = false;
             try {
               const rawLock = localStorage.getItem("evogex_conector_autoupd_v2");
@@ -378,7 +387,7 @@ export function EvoVersionWatchBadge({
                 currentVersion: installedVer,
               });
             }
-          } else {
+          } else if (!autoUpd) {
             setConnectorBannerDismissed(false);
           }
         } else if (manual) {
@@ -488,6 +497,16 @@ export function EvoVersionWatchBadge({
     const effCurVer = override ? override.currentVersion : connector.version;
 
     if (connectorUpdating || silentUpdateBusyRef.current) return;
+    if (!override && connector.needsChannelSwitch) {
+      if (!silent) {
+        setConnectorFeedback({
+          tone: "err",
+          text: `Este computador tem o Conector no canal Stable (v${effCurVer}). Descarregue e execute o instalador Dev v${effTargetVer} uma vez para atualizar para o canal de testes.`,
+          manual: true,
+        });
+      }
+      return;
+    }
     if (!effAuto) {
       if (!silent) {
         window.open(effZipUrl, "_blank", "noopener,noreferrer");
@@ -573,19 +592,37 @@ export function EvoVersionWatchBadge({
         }
       } else if (data?.ok) {
         const curV = String(data.current_version || effCurVer);
-        setConnector((prev) => ({
-          ...prev,
-          version: curV,
-          latestVersion: curV,
-          updateAvailable: false,
-        }));
-        if (!silent) {
-          setConnectorFeedback({
-            tone: "ok",
-            text: `Conector já está na versão mais recente (v${curV}).`,
-            manual: true,
-          });
-          window.setTimeout(() => setConnectorFeedback(null), 3000);
+        if (effTargetVer && compareSemver(effTargetVer, curV) > 0) {
+          setConnector((prev) => ({
+            ...prev,
+            version: curV,
+            latestVersion: effTargetVer,
+            updateAvailable: true,
+            needsChannelSwitch: true,
+          }));
+          if (!silent) {
+            setConnectorFeedback({
+              tone: "err",
+              text: `Este computador tem o Conector no canal Stable (v${curV}). Descarregue e execute o instalador Dev v${effTargetVer} uma vez para atualizar para o canal de testes.`,
+              manual: true,
+            });
+          }
+        } else {
+          setConnector((prev) => ({
+            ...prev,
+            version: curV,
+            latestVersion: curV,
+            updateAvailable: false,
+            needsChannelSwitch: false,
+          }));
+          if (!silent) {
+            setConnectorFeedback({
+              tone: "ok",
+              text: `Conector já está na versão mais recente (v${curV}).`,
+              manual: true,
+            });
+            window.setTimeout(() => setConnectorFeedback(null), 3000);
+          }
         }
       } else if (!silent) {
         setConnectorFeedback({
@@ -825,19 +862,29 @@ export function EvoVersionWatchBadge({
                         {connectorFeedback?.tone === "err" && (
                           <a
                             href={connector.fullZipUrl}
-                            download="evoGex_Conector_Local_Setup.exe"
+                            download={`evoGex_Conector_Local_Setup_v${connector.latestVersion || "latest"}.exe`}
+                            onClick={(e) => {
+                              e.currentTarget.href = `${connector.fullZipUrl}?v=${encodeURIComponent(connector.latestVersion || "latest")}&t=${Date.now()}`;
+                            }}
                             title="Descarregar o instalador oficial assinado (.exe) em caso de falha persistente"
                             className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#13202e] text-slate-800 dark:text-slate-200 text-[10.5px] font-mono hover:border-sky-500 inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Download size={11} />
-                            <span>Instalador alternativo</span>
+                            <span>
+                              {connector.needsChannelSwitch
+                                ? `Descarregar Instalador Dev v${connector.latestVersion}`
+                                : "Instalador alternativo"}
+                            </span>
                           </a>
                         )}
                       </>
                     ) : (
                       <a
                         href={connector.fullZipUrl}
-                        download="evoGex_Conector_Local_Setup.exe"
+                        download={`evoGex_Conector_Local_Setup_v${connector.latestVersion || "latest"}.exe`}
+                        onClick={(e) => {
+                          e.currentTarget.href = `${connector.fullZipUrl}?v=${encodeURIComponent(connector.latestVersion || "latest")}&t=${Date.now()}`;
+                        }}
                         title="Descarregar o instalador oficial assinado (.exe) do Conector Local"
                         className="h-7 px-3 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-mono font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
                       >
