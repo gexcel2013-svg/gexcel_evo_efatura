@@ -34,6 +34,7 @@ import {
   readSharedSandboxMeta,
   type SharedSandboxMeta,
 } from './lib/evoCrossAppBridge';
+import { recordRecentLoginAccount, useEvoInactivityLogout } from './lib/evoSessionGuard';
 
 function AppContent() {
   const {
@@ -59,6 +60,21 @@ function AppContent() {
   const [gateOfficeConfirmed, setGateOfficeConfirmed] = useState<boolean>(false);
   const [gateRecheckTick, setGateRecheckTick] = useState<number>(0);
   const [activeSandbox, setActiveSandbox] = useState<SharedSandboxMeta | null>(() => readSharedSandboxMeta());
+
+  useEffect(() => {
+    if (!currentUser) return;
+    void recordRecentLoginAccount({
+      email: currentUser.email || currentUser.username,
+      nome: currentUser.nome || currentUser.username,
+      empresa: licensedOffices?.[0]?.officeName || "",
+      role: currentUser.role || "",
+    });
+  }, [currentUser, licensedOffices]);
+
+  useEvoInactivityLogout({
+    enabled: Boolean(currentUser),
+    onLogout: logout,
+  });
 
   useEffect(() => {
     const onFsUpdated = () => setLocalFsRev(prev => prev + 1);

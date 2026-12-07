@@ -1,7 +1,31 @@
-import React, { useState, useEffect } from "react";
-import { Lock, User, ShieldAlert, ArrowRight, Sun, Moon, ShieldCheck, KeyRound, Building2, Mail, Phone, Laptop } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import {
+  Lock,
+  User,
+  ShieldAlert,
+  ArrowRight,
+  Sun,
+  Moon,
+  ShieldCheck,
+  KeyRound,
+  Building2,
+  Mail,
+  Phone,
+  Laptop,
+  ChevronDown,
+  Clock,
+  X,
+} from "lucide-react";
 import { validateEmail, validatePhone } from "../lib/contactValidation";
 import { obterDeviceIdPosto } from "../lib/localFsBridge";
+import {
+  consumeIdleLogoutReason,
+  loadRecentLoginAccounts,
+  readLocalRecentLoginAccounts,
+  recordRecentLoginAccount,
+  removeRecentLoginAccount,
+  type RecentLoginAccount,
+} from "../lib/evoSessionGuard";
 
 export interface AuthenticatedEvoUser {
   id: string;
@@ -63,6 +87,61 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [idleLogoutNotice] = useState<string | null>(() => consumeIdleLogoutReason());
+  const [recentAccounts, setRecentAccounts] = useState<RecentLoginAccount[]>(() =>
+    readLocalRecentLoginAccounts()
+  );
+  const [isAccountsOpen, setIsAccountsOpen] = useState(false);
+  const accountsDropdownRef = useRef<HTMLDivElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    void loadRecentLoginAccounts().then((list) => {
+      if (active) setRecentAccounts(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleOutside = (evt: MouseEvent) => {
+      if (accountsDropdownRef.current && !accountsDropdownRef.current.contains(evt.target as Node)) {
+        setIsAccountsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  const filteredAccounts = React.useMemo(() => {
+    const q = username.trim().toLowerCase();
+    if (!q || recentAccounts.some((a) => a.email.toLowerCase() === q)) {
+      return recentAccounts;
+    }
+    const matched = recentAccounts.filter(
+      (a) =>
+        a.email.toLowerCase().includes(q) ||
+        a.nome.toLowerCase().includes(q) ||
+        a.empresa.toLowerCase().includes(q)
+    );
+    return matched.length > 0 ? matched : recentAccounts;
+  }, [recentAccounts, username]);
+
+  const handleSelectAccount = (selectedEmail: string) => {
+    setUsername(selectedEmail);
+    setIsAccountsOpen(false);
+    setTimeout(() => {
+      passwordInputRef.current?.focus();
+    }, 50);
+  };
+
+  const handleForgetAccount = async (e: React.MouseEvent, targetEmail: string) => {
+    e.stopPropagation();
+    const updated = await removeRecentLoginAccount(targetEmail);
+    setRecentAccounts(updated);
+  };
   const [error, setError] = useState<string | null>(() => {
     try {
       const kick = sessionStorage.getItem("gexcel_evo06_security_kick");
@@ -201,13 +280,20 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
           clean.searchParams.delete("token");
           window.history.replaceState({}, document.title, clean.pathname + clean.search + clean.hash);
         } catch {}
-        onAuthenticated({
+        const activatedUser: AuthenticatedEvoUser = {
           ...data.user,
           token: data.token,
           client_code: data.user?.client_code || inspectedTenant?.client_code,
           offices: officesArr,
           preferred_office_id: inspectedTenant?.office_id || officesArr?.[0]?.officeId,
+        };
+        void recordRecentLoginAccount({
+          email: activatedUser.email || activatedUser.username,
+          nome: activatedUser.nome,
+          empresa: officesArr?.[0]?.officeName || inspectedTenant?.office_name || inspectedTenant?.nome_empresa || "",
+          role: activatedUser.role,
         });
+        onAuthenticated(activatedUser);
         return;
       }
       if (data?.code === "ACCOUNT_TRANSFER_ONBOARDING_REQUIRED") {
@@ -275,6 +361,12 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
           offices: officesArr,
           preferred_office_id: inspectedTenant?.office_id,
         };
+        void recordRecentLoginAccount({
+          email: logged.email || logged.username || u,
+          nome: logged.nome,
+          empresa: officesArr?.[0]?.officeName || "",
+          role: logged.role,
+        });
         onAuthenticated(logged);
         return;
       }
@@ -440,6 +532,13 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
             </div>
           )}
 
+          {idleLogoutNotice && !error && !transferSuccessMsg && (
+            <div className="mb-4 p-3 rounded-lg bg-amber-50 dark:bg-[#241a08] border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100 text-xs flex items-center gap-2">
+              <Clock size={15} className="shrink-0 text-amber-700 dark:text-amber-300" />
+              <span>{idleLogoutNotice}</span>
+            </div>
+          )}
+
           {error && (
             <div className="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-[#2a1218] border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs flex items-center gap-2">
               <ShieldAlert size={15} className="shrink-0" />
@@ -469,6 +568,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                   Palavra-passe da Empresa Anterior (ou Código TR-XXXXXX) *
                 </label>
                 <input
+                  ref={passwordInputRef}
                   type="password"
                   required
                   autoFocus
@@ -620,25 +720,121 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
             )}
 
             {!isFirstAdminOnboarding && (
-              <div>
-                <label className="block font-mono text-[10px] uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                  E-mail de Acesso
-                </label>
+              <div ref={accountsDropdownRef}>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block font-mono text-[10px] uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    E-mail de Acesso
+                  </label>
+                  {recentAccounts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsAccountsOpen((prev) => !prev)}
+                      className="text-[10px] font-mono text-primary hover:underline flex items-center gap-1 cursor-pointer select-none"
+                    >
+                      <span>Contas ({recentAccounts.length})</span>
+                      <ChevronDown
+                        size={11}
+                        className={`transition-transform duration-150 ${isAccountsOpen ? "rotate-180" : ""}`}
+                      />
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
                   <User
                     size={14}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
                   />
                   <input
                     type="text"
                     required
                     autoFocus
                     autoComplete="username"
+                    list="evogex-recent-accounts-efatura"
                     value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+                    onFocus={() => {
+                      if (recentAccounts.length > 0) setIsAccountsOpen(true);
+                    }}
+                    onClick={() => {
+                      if (recentAccounts.length > 0) setIsAccountsOpen(true);
+                    }}
+                    onChange={(e) => {
+                      setUsername(e.target.value);
+                      if (recentAccounts.length > 0) setIsAccountsOpen(true);
+                    }}
                     placeholder="email@escritorio.pt"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                    className={`w-full pl-9 ${recentAccounts.length > 0 ? "pr-9" : "pr-3"} py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-foreground focus:outline-none focus:border-primary`}
                   />
+                  {recentAccounts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsAccountsOpen((prev) => !prev)}
+                      title="Selecionar utilizador recente"
+                      aria-label="Selecionar utilizador recente"
+                      className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-500 hover:text-foreground cursor-pointer"
+                    >
+                      <ChevronDown
+                        size={14}
+                        className={`transition-transform duration-150 ${isAccountsOpen ? "rotate-180 text-primary" : ""}`}
+                      />
+                    </button>
+                  )}
+                  <datalist id="evogex-recent-accounts-efatura">
+                    {recentAccounts.map((acc) => (
+                      <option key={acc.email} value={acc.email}>
+                        {acc.nome ? `${acc.nome} — ${acc.email}` : acc.email}
+                      </option>
+                    ))}
+                  </datalist>
+
+                  {isAccountsOpen && filteredAccounts.length > 0 && (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-[#0c1520] border border-border rounded-xl shadow-2xl z-30 py-1 max-h-60 overflow-y-auto divide-y divide-border">
+                      <div className="px-3 py-1.5 text-[9.5px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-300 font-semibold bg-slate-50 dark:bg-[#0f1b29]">
+                        Contas usadas neste computador
+                      </div>
+                      {filteredAccounts.map((acc) => {
+                        const isSelected = username.trim().toLowerCase() === acc.email.toLowerCase();
+                        const initials = (acc.nome || acc.email).slice(0, 2).toUpperCase();
+                        return (
+                          <div
+                            key={acc.email}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 transition-colors ${
+                              isSelected
+                                ? "bg-sky-50 dark:bg-[#0a1929] border-l-2 border-primary"
+                                : "hover:bg-slate-100 dark:hover:bg-[#132233]"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSelectAccount(acc.email)}
+                              className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
+                            >
+                              <div className="h-7 w-7 rounded-full bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-700 flex items-center justify-center text-[10px] font-bold text-primary font-mono shrink-0">
+                                {initials}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-medium text-foreground truncate">
+                                  {acc.nome || acc.email}
+                                </div>
+                                <div className="text-[10.5px] font-mono text-slate-600 dark:text-slate-300 truncate">
+                                  {acc.email}
+                                  {acc.empresa ? ` · ${acc.empresa}` : ""}
+                                </div>
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => void handleForgetAccount(e, acc.email)}
+                              title="Remover conta da lista rápida"
+                              aria-label={`Remover ${acc.email}`}
+                              className="p-1 rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer shrink-0"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -673,6 +869,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                 />
                 <input
+                  ref={passwordInputRef}
                   type="password"
                   required
                   autoComplete="current-password"
