@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CheckCircle2, Download, HardDrive, RefreshCw, Sparkles, X } from "lucide-react";
 
 export interface VersionManifestPayload {
@@ -114,8 +115,9 @@ export function EvoVersionWatchBadge({
   const [connectorChecking, setConnectorChecking] = useState(false);
   const [connectorJustCheckedOk, setConnectorJustCheckedOk] = useState(false);
   const [connectorUpdating, setConnectorUpdating] = useState(false);
-  const [connectorFeedback, setConnectorFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [connectorFeedback, setConnectorFeedback] = useState<{ tone: "ok" | "err"; text: string; manual?: boolean } | null>(null);
   const [connectorBannerDismissed, setConnectorBannerDismissed] = useState(false);
+  const silentUpdateBusyRef = useRef(false);
 
   useEffect(() => {
     initialSignatureRef.current = getInitialBundleSignature();
@@ -243,11 +245,7 @@ export function EvoVersionWatchBadge({
 
         const installedVer = String(hData.version || "").trim();
         const autoUpd = Boolean(hData.auto_update);
-        const appCh = normalizeConnectorChannel(undefined, activeChannel);
-        const connCh =
-          appCh === "dev"
-            ? "dev"
-            : normalizeConnectorChannel(String(hData.channel || ""), activeChannel);
+        const connCh = normalizeConnectorChannel(String(hData.channel || ""), activeChannel);
 
         let latestVer = installedVer;
         let fullZipUrl = getDefaultDownloadUrl(connCh);
@@ -346,7 +344,43 @@ export function EvoVersionWatchBadge({
           updateAvailable: hasUpdate,
         });
         if (hasUpdate) {
-          setConnectorBannerDismissed(false);
+          if (autoUpd) {
+            let cooldownActive = false;
+            try {
+              const rawLock = localStorage.getItem("evogex_conector_autoupd_v2");
+              if (rawLock) {
+                const parsed = JSON.parse(rawLock) as { version?: string; ts?: number };
+                if (
+                  parsed?.version === latestVer &&
+                  typeof parsed?.ts === "number" &&
+                  Date.now() - parsed.ts < 180000
+                ) {
+                  cooldownActive = true;
+                }
+              }
+            } catch {
+              // ignore storage errors
+            }
+            if (!cooldownActive && !silentUpdateBusyRef.current) {
+              try {
+                localStorage.setItem(
+                  "evogex_conector_autoupd_v2",
+                  JSON.stringify({ version: latestVer, ts: Date.now() })
+                );
+              } catch {
+                // ignore
+              }
+              void handleApplyConnectorUpdate(true, {
+                channel: connCh,
+                latestVersion: latestVer,
+                autoUpdate: autoUpd,
+                fullZipUrl,
+                currentVersion: installedVer,
+              });
+            }
+          } else {
+            setConnectorBannerDismissed(false);
+          }
         } else if (manual) {
           setConnectorJustCheckedOk(true);
           window.setTimeout(() => setConnectorJustCheckedOk(false), 2600);
@@ -408,116 +442,188 @@ export function EvoVersionWatchBadge({
     window.location.replace(url.toString());
   };
 
-  const handleApplyConnectorUpdate = async () => {
-    if (connectorUpdating) return;
-    if (!connector.autoUpdate) {
-      window.open(connector.fullZipUrl, "_blank", "noopener,noreferrer");
+  const probeConnectorUpgraded = async (targetVer: string): Promise<string> => {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      await new Promise((r) => window.setTimeout(r, 1500));
+      try {
+        const pCtrl = new AbortController();
+        const pT = window.setTimeout(() => pCtrl.abort(), 1500);
+        try {
+          const pRes = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/health`, {
+            method: "GET",
+            headers: { "X-Evo-Local-Only": "1" },
+            signal: pCtrl.signal,
+          });
+          if (pRes.ok) {
+            const pJson = (await pRes.json().catch(() => null)) as Record<string, unknown> | null;
+            const vNow = String(pJson?.version || "").trim();
+            if (vNow && (!targetVer || compareSemver(vNow, targetVer) >= 0)) {
+              return vNow;
+            }
+          }
+        } finally {
+          window.clearTimeout(pT);
+        }
+      } catch {
+        // A aguardar reinício do serviço local
+      }
+    }
+    return "";
+  };
+
+  const handleApplyConnectorUpdate = async (
+    silent = false,
+    override?: {
+      channel: "dev" | "beta" | "stable";
+      latestVersion: string;
+      autoUpdate: boolean;
+      fullZipUrl: string;
+      currentVersion: string;
+    }
+  ) => {
+    const effAuto = override ? override.autoUpdate : connector.autoUpdate;
+    const effCh = override ? override.channel : connector.channel;
+    const effTargetVer = override ? override.latestVersion : connector.latestVersion;
+    const effZipUrl = override ? override.fullZipUrl : connector.fullZipUrl;
+    const effCurVer = override ? override.currentVersion : connector.version;
+
+    if (connectorUpdating || silentUpdateBusyRef.current) return;
+    if (!effAuto) {
+      if (!silent) {
+        window.open(effZipUrl, "_blank", "noopener,noreferrer");
+      }
       return;
     }
 
+    silentUpdateBusyRef.current = true;
     setConnectorUpdating(true);
-    setConnectorFeedback(null);
+    if (!silent) {
+      setConnectorFeedback(null);
+    }
     try {
       const ctrl = new AbortController();
-      const t = window.setTimeout(() => ctrl.abort(), 20000);
+      const t = window.setTimeout(() => ctrl.abort(), 60000);
       let res: Response;
       try {
         res = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/check-update`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Evo-Local-Only": "1" },
-          body: JSON.stringify({ apply: true }),
+          body: JSON.stringify({ apply: true, channel: effCh }),
           signal: ctrl.signal,
         });
       } finally {
         window.clearTimeout(t);
       }
 
-      if (!res.ok) {
+      if (res.status === 404) {
         setConnector((prev) => ({ ...prev, autoUpdate: false }));
-        setConnectorFeedback({
-          tone: "err",
-          text: "Esta versão do Conector requer atualização manual uma única vez pelo instalador.",
-        });
+        if (!silent) {
+          setConnectorFeedback({
+            tone: "err",
+            text: "Esta versão do Conector requer atualização manual uma única vez pelo instalador.",
+            manual: true,
+          });
+        }
         return;
       }
 
       const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-      if (data?.updated) {
-        const targetVer = String(data.latest_version || connector.latestVersion);
-        setConnectorFeedback({
-          tone: "ok",
-          text: `A aplicar v${targetVer} e reiniciar o Conector...`,
-        });
+      if (!res.ok) {
+        if (!silent) {
+          setConnectorFeedback({
+            tone: "err",
+            text: String(data?.error || "Não foi possível concluir a atualização automática neste momento."),
+            manual: true,
+          });
+        }
+        return;
+      }
 
-        let confirmedVer = "";
-        for (let attempt = 0; attempt < 14; attempt++) {
-          await new Promise((r) => window.setTimeout(r, 1200));
-          try {
-            const pCtrl = new AbortController();
-            const pT = window.setTimeout(() => pCtrl.abort(), 1400);
-            try {
-              const pRes = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/health`, {
-                method: "GET",
-                headers: { "X-Evo-Local-Only": "1" },
-                signal: pCtrl.signal,
-              });
-              if (pRes.ok) {
-                const pJson = (await pRes.json().catch(() => null)) as Record<string, unknown> | null;
-                const vNow = String(pJson?.version || "").trim();
-                if (vNow && compareSemver(vNow, targetVer) >= 0) {
-                  confirmedVer = vNow;
-                  break;
-                }
-              }
-            } finally {
-              window.clearTimeout(pT);
-            }
-          } catch {
-            // A aguardar reinício do serviço local
-          }
+      if (data?.updated) {
+        const targetVer = String(data.latest_version || effTargetVer);
+        if (!silent) {
+          setConnectorFeedback({
+            tone: "ok",
+            text: `A aplicar v${targetVer} e reiniciar o Conector...`,
+            manual: true,
+          });
         }
 
+        const confirmedVer = await probeConnectorUpgraded(targetVer);
         const finalVer = confirmedVer || targetVer;
-        setConnector((prev) => ({
-          ...prev,
-          online: true,
-          version: finalVer,
-          latestVersion: finalVer,
-          updateAvailable: false,
-        }));
-        setConnectorFeedback({
-          tone: "ok",
-          text: `Conector atualizado para v${finalVer}!`,
-        });
-        window.setTimeout(() => {
-          setConnectorFeedback(null);
-          setConnectorBannerDismissed(true);
-        }, 3500);
+        if (confirmedVer || data?.update_method === "pyd_patch") {
+          setConnector((prev) => ({
+            ...prev,
+            online: true,
+            version: finalVer,
+            latestVersion: finalVer,
+            updateAvailable: false,
+          }));
+        }
+        if (!silent) {
+          setConnectorFeedback({
+            tone: "ok",
+            text: `Conector atualizado para v${finalVer}!`,
+            manual: true,
+          });
+          window.setTimeout(() => {
+            setConnectorFeedback(null);
+            setConnectorBannerDismissed(true);
+          }, 3500);
+        }
       } else if (data?.ok) {
-        const curV = String(data.current_version || connector.version);
+        const curV = String(data.current_version || effCurVer);
         setConnector((prev) => ({
           ...prev,
           version: curV,
           latestVersion: curV,
           updateAvailable: false,
         }));
-        setConnectorFeedback({
-          tone: "ok",
-          text: `Conector já está na versão mais recente (v${curV}).`,
-        });
-        window.setTimeout(() => setConnectorFeedback(null), 3000);
-      } else {
+        if (!silent) {
+          setConnectorFeedback({
+            tone: "ok",
+            text: `Conector já está na versão mais recente (v${curV}).`,
+            manual: true,
+          });
+          window.setTimeout(() => setConnectorFeedback(null), 3000);
+        }
+      } else if (!silent) {
         setConnectorFeedback({
           tone: "err",
           text: String(data?.error || "Não foi possível atualizar o Conector."),
+          manual: true,
         });
       }
     } catch {
-      setConnectorFeedback({
-        tone: "err",
-        text: "Não foi possível contactar o Conector Local. Descarregue o instalador se o aviso persistir.",
-      });
+      const confirmedVer = await probeConnectorUpgraded(effTargetVer);
+      if (confirmedVer) {
+        setConnector((prev) => ({
+          ...prev,
+          online: true,
+          version: confirmedVer,
+          latestVersion: confirmedVer,
+          updateAvailable: false,
+        }));
+        if (!silent) {
+          setConnectorFeedback({
+            tone: "ok",
+            text: `Conector atualizado para v${confirmedVer}!`,
+            manual: true,
+          });
+          window.setTimeout(() => {
+            setConnectorFeedback(null);
+            setConnectorBannerDismissed(true);
+          }, 3500);
+        }
+      } else if (!silent) {
+        setConnectorFeedback({
+          tone: "err",
+          text: "O Conector Local demorou mais do que o esperado a responder. Pode tentar novamente ou usar o instalador alternativo.",
+          manual: true,
+        });
+      }
     } finally {
+      silentUpdateBusyRef.current = false;
       setConnectorUpdating(false);
     }
   };
@@ -553,11 +659,7 @@ export function EvoVersionWatchBadge({
       return;
     }
     if (connector.updateAvailable) {
-      if (connectorBannerDismissed) {
-        setConnectorBannerDismissed(false);
-      } else {
-        void handleApplyConnectorUpdate();
-      }
+      void handleApplyConnectorUpdate(false);
     } else {
       void checkConnectorVersion(true);
     }
@@ -575,8 +677,8 @@ export function EvoVersionWatchBadge({
     showFloatingBanner &&
     watchConnector &&
     connector.online &&
-    (connector.updateAvailable || Boolean(connectorFeedback)) &&
-    !connectorBannerDismissed;
+    ((!connector.autoUpdate && connector.updateAvailable && !connectorBannerDismissed) ||
+      Boolean(connectorFeedback?.manual));
 
   const isLegacyConnector =
     !connector.autoUpdate &&
@@ -664,8 +766,10 @@ export function EvoVersionWatchBadge({
         )}
       </div>
 
-      {(showAppPopup || showConnectorPopup) && (
-        <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 items-end max-w-md">
+      {(showAppPopup || showConnectorPopup) &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 items-end max-w-md">
           {showConnectorPopup && (
             <div className="w-full rounded-xl border-2 border-sky-500 bg-white dark:bg-[#0c1520] p-3.5 shadow-2xl flex items-start gap-3">
               <div className="h-9 w-9 rounded-lg bg-sky-100 dark:bg-[#0a1929] border border-sky-400 dark:border-sky-600 flex items-center justify-center text-sky-700 dark:text-sky-300 shrink-0">
@@ -701,16 +805,35 @@ export function EvoVersionWatchBadge({
                 {connector.updateAvailable && (
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
                     {connector.autoUpdate ? (
-                      <button
-                        type="button"
-                        disabled={connectorUpdating}
-                        onClick={() => void handleApplyConnectorUpdate()}
-                        title="Descarrega a nova versão do Conector Local e reinicia automaticamente"
-                        className="h-7 px-3 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-mono font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-60"
-                      >
-                        <RefreshCw size={12} className={connectorUpdating ? "animate-spin" : ""} />
-                        <span>{connectorUpdating ? "A atualizar..." : "Atualizar Conector"}</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={connectorUpdating}
+                          onClick={() => void handleApplyConnectorUpdate(false)}
+                          title="Tenta aplicar a atualização automática do Conector Local neste computador"
+                          className="h-7 px-3 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-mono font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-60"
+                        >
+                          <RefreshCw size={12} className={connectorUpdating ? "animate-spin" : ""} />
+                          <span>
+                            {connectorUpdating
+                              ? "A atualizar..."
+                              : connectorFeedback?.tone === "err"
+                                ? "Tentar Novamente"
+                                : "Atualizar Conector"}
+                          </span>
+                        </button>
+                        {connectorFeedback?.tone === "err" && (
+                          <a
+                            href={connector.fullZipUrl}
+                            download="evoGex_Conector_Local_Setup.exe"
+                            title="Descarregar o instalador oficial assinado (.exe) em caso de falha persistente"
+                            className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#13202e] text-slate-800 dark:text-slate-200 text-[10.5px] font-mono hover:border-sky-500 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Download size={11} />
+                            <span>Instalador alternativo</span>
+                          </a>
+                        )}
+                      </>
                     ) : (
                       <a
                         href={connector.fullZipUrl}
@@ -796,8 +919,9 @@ export function EvoVersionWatchBadge({
               </button>
             </div>
           )}
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </>
   );
 }
