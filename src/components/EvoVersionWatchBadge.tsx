@@ -17,7 +17,7 @@ interface ConnectorState {
   autoUpdate: boolean;
   fullZipUrl: string;
   updateAvailable: boolean;
-  needsChannelSwitch: boolean;
+  forceVersion: boolean;
 }
 
 interface EvoVersionWatchBadgeProps {
@@ -68,15 +68,11 @@ function compareSemver(a: string, b: string): number {
   return 0;
 }
 
-function getDefaultDownloadUrl(ch: "dev" | "beta" | "stable"): string {
-  if (ch === "dev") return "https://downloads.evogex.com/dev/evoGex_Conector_Local_Setup.exe";
-  if (ch === "beta") return "https://downloads.evogex.com/beta/evoGex_Conector_Local_Setup.exe";
+function getDefaultDownloadUrl(_ch?: "dev" | "beta" | "stable"): string {
   return "https://downloads.evogex.com/evoGex_Conector_Local_Setup.exe";
 }
 
-function getConnectorManifestUrl(ch: "dev" | "beta" | "stable"): string {
-  if (ch === "dev") return "https://downloads.evogex.com/dev/conector_manifest.json";
-  if (ch === "beta") return "https://downloads.evogex.com/beta/conector_manifest.json";
+function getConnectorManifestUrl(_ch?: "dev" | "beta" | "stable"): string {
   return "https://downloads.evogex.com/conector_manifest.json";
 }
 
@@ -110,9 +106,9 @@ export function EvoVersionWatchBadge({
     latestVersion: "",
     channel: normalizeConnectorChannel(undefined, activeChannel),
     autoUpdate: false,
-    fullZipUrl: getDefaultDownloadUrl(normalizeConnectorChannel(undefined, activeChannel)),
+    fullZipUrl: getDefaultDownloadUrl(),
     updateAvailable: false,
-    needsChannelSwitch: false,
+    forceVersion: false,
   });
   const [connectorChecking, setConnectorChecking] = useState(false);
   const [connectorJustCheckedOk, setConnectorJustCheckedOk] = useState(false);
@@ -247,16 +243,11 @@ export function EvoVersionWatchBadge({
 
         const installedVer = String(hData.version || "").trim();
         const autoUpd = Boolean(hData.auto_update);
-        const appCh = normalizeConnectorChannel(undefined, activeChannel);
-        const installedCh = normalizeConnectorChannel(String(hData.channel || ""), activeChannel);
-        const connCh = appCh === "dev" ? "dev" : installedCh;
-        const needsSwitch =
-          appCh === "dev" &&
-          installedCh !== "dev" &&
-          compareSemver(installedVer, "2.5.21") < 0;
+        const connCh = normalizeConnectorChannel(String(hData.channel || ""), activeChannel);
 
         let latestVer = installedVer;
-        let fullZipUrl = getDefaultDownloadUrl(connCh);
+        let fullZipUrl = getDefaultDownloadUrl();
+        let forceVer = false;
         let foundRemote = false;
 
         // 1. Consulta leve à Hetzner via rota /api/bridge/connector-latest (mesma origem, sem CORS)
@@ -265,13 +256,14 @@ export function EvoVersionWatchBadge({
           const tLat = window.setTimeout(() => ctrlLat.abort(), 3500);
           try {
             const latRes = await fetch(
-              `/api/bridge/connector-latest?channel=${encodeURIComponent(connCh)}&t=${Date.now()}`,
+              `/api/bridge/connector-latest?t=${Date.now()}`,
               { cache: "no-store", signal: ctrlLat.signal }
             );
             if (latRes.ok) {
               const latJson = (await latRes.json().catch(() => null)) as Record<string, unknown> | null;
               if (latJson?.ok && latJson?.version) {
                 latestVer = String(latJson.version).trim();
+                forceVer = Boolean(latJson.force_version);
                 const dlUrl = latJson.installer_url || latJson.full_zip_url;
                 if (dlUrl) {
                   fullZipUrl = String(dlUrl);
@@ -292,7 +284,7 @@ export function EvoVersionWatchBadge({
             const ctrlMan = new AbortController();
             const tMan = window.setTimeout(() => ctrlMan.abort(), 3500);
             try {
-              const manRes = await fetch(`${getConnectorManifestUrl(connCh)}?t=${Date.now()}`, {
+              const manRes = await fetch(`${getConnectorManifestUrl()}?t=${Date.now()}`, {
                 cache: "no-store",
                 signal: ctrlMan.signal,
               });
@@ -300,6 +292,7 @@ export function EvoVersionWatchBadge({
                 const manJson = (await manRes.json().catch(() => null)) as Record<string, unknown> | null;
                 if (manJson?.version) {
                   latestVer = String(manJson.version).trim();
+                  forceVer = Boolean(manJson.force_version);
                   const dlUrl = manJson.installer_url || manJson.full_zip_url;
                   if (dlUrl) {
                     fullZipUrl = String(dlUrl);
@@ -331,6 +324,7 @@ export function EvoVersionWatchBadge({
                 const chkJson = (await chkRes.json().catch(() => null)) as Record<string, unknown> | null;
                 if (chkJson?.latest_version) {
                   latestVer = String(chkJson.latest_version).trim();
+                  forceVer = Boolean(chkJson.force_version);
                 }
               }
             } finally {
@@ -341,7 +335,12 @@ export function EvoVersionWatchBadge({
           }
         }
 
-        const hasUpdate = Boolean(installedVer && latestVer && compareSemver(latestVer, installedVer) > 0);
+        const hasUpdate = Boolean(
+          installedVer &&
+            latestVer &&
+            (compareSemver(latestVer, installedVer) > 0 ||
+              (forceVer && compareSemver(latestVer, installedVer) !== 0))
+        );
         setConnector({
           online: true,
           version: installedVer,
@@ -350,10 +349,10 @@ export function EvoVersionWatchBadge({
           autoUpdate: autoUpd,
           fullZipUrl,
           updateAvailable: hasUpdate,
-          needsChannelSwitch: hasUpdate && needsSwitch,
+          forceVersion: forceVer,
         });
         if (hasUpdate) {
-          if (autoUpd && !needsSwitch) {
+          if (autoUpd) {
             let cooldownActive = false;
             try {
               const rawLock = localStorage.getItem("evogex_conector_autoupd_v2");
@@ -385,9 +384,10 @@ export function EvoVersionWatchBadge({
                 autoUpdate: autoUpd,
                 fullZipUrl,
                 currentVersion: installedVer,
+                forceVersion: forceVer,
               });
             }
-          } else if (!autoUpd) {
+          } else {
             setConnectorBannerDismissed(false);
           }
         } else if (manual) {
@@ -451,7 +451,7 @@ export function EvoVersionWatchBadge({
     window.location.replace(url.toString());
   };
 
-  const probeConnectorUpgraded = async (targetVer: string): Promise<string> => {
+  const probeConnectorUpgraded = async (targetVer: string, isRollback = false): Promise<string> => {
     for (let attempt = 0; attempt < 12; attempt++) {
       await new Promise((r) => window.setTimeout(r, 1500));
       try {
@@ -466,7 +466,13 @@ export function EvoVersionWatchBadge({
           if (pRes.ok) {
             const pJson = (await pRes.json().catch(() => null)) as Record<string, unknown> | null;
             const vNow = String(pJson?.version || "").trim();
-            if (vNow && (!targetVer || compareSemver(vNow, targetVer) >= 0)) {
+            if (
+              vNow &&
+              (!targetVer ||
+                (isRollback
+                  ? compareSemver(vNow, targetVer) === 0
+                  : compareSemver(vNow, targetVer) >= 0))
+            ) {
               return vNow;
             }
           }
@@ -488,6 +494,7 @@ export function EvoVersionWatchBadge({
       autoUpdate: boolean;
       fullZipUrl: string;
       currentVersion: string;
+      forceVersion?: boolean;
     }
   ) => {
     const effAuto = override ? override.autoUpdate : connector.autoUpdate;
@@ -495,18 +502,9 @@ export function EvoVersionWatchBadge({
     const effTargetVer = override ? override.latestVersion : connector.latestVersion;
     const effZipUrl = override ? override.fullZipUrl : connector.fullZipUrl;
     const effCurVer = override ? override.currentVersion : connector.version;
+    const effForce = override ? Boolean(override.forceVersion) : connector.forceVersion;
 
     if (connectorUpdating || silentUpdateBusyRef.current) return;
-    if (!override && connector.needsChannelSwitch) {
-      if (!silent) {
-        setConnectorFeedback({
-          tone: "err",
-          text: `Este computador tem o Conector no canal Stable (v${effCurVer}). Descarregue e execute o instalador Dev v${effTargetVer} uma vez para atualizar para o canal de testes.`,
-          manual: true,
-        });
-      }
-      return;
-    }
     if (!effAuto) {
       if (!silent) {
         window.open(effZipUrl, "_blank", "noopener,noreferrer");
@@ -568,7 +566,7 @@ export function EvoVersionWatchBadge({
           });
         }
 
-        const confirmedVer = await probeConnectorUpgraded(targetVer);
+        const confirmedVer = await probeConnectorUpgraded(targetVer, effForce);
         const finalVer = confirmedVer || targetVer;
         if (confirmedVer || data?.update_method === "pyd_patch") {
           setConnector((prev) => ({
@@ -577,6 +575,7 @@ export function EvoVersionWatchBadge({
             version: finalVer,
             latestVersion: finalVer,
             updateAvailable: false,
+            forceVersion: false,
           }));
         }
         if (!silent) {
@@ -592,37 +591,20 @@ export function EvoVersionWatchBadge({
         }
       } else if (data?.ok) {
         const curV = String(data.current_version || effCurVer);
-        if (effTargetVer && compareSemver(effTargetVer, curV) > 0) {
-          setConnector((prev) => ({
-            ...prev,
-            version: curV,
-            latestVersion: effTargetVer,
-            updateAvailable: true,
-            needsChannelSwitch: true,
-          }));
-          if (!silent) {
-            setConnectorFeedback({
-              tone: "err",
-              text: `Este computador tem o Conector no canal Stable (v${curV}). Descarregue e execute o instalador Dev v${effTargetVer} uma vez para atualizar para o canal de testes.`,
-              manual: true,
-            });
-          }
-        } else {
-          setConnector((prev) => ({
-            ...prev,
-            version: curV,
-            latestVersion: curV,
-            updateAvailable: false,
-            needsChannelSwitch: false,
-          }));
-          if (!silent) {
-            setConnectorFeedback({
-              tone: "ok",
-              text: `Conector já está na versão mais recente (v${curV}).`,
-              manual: true,
-            });
-            window.setTimeout(() => setConnectorFeedback(null), 3000);
-          }
+        setConnector((prev) => ({
+          ...prev,
+          version: curV,
+          latestVersion: curV,
+          updateAvailable: false,
+          forceVersion: false,
+        }));
+        if (!silent) {
+          setConnectorFeedback({
+            tone: "ok",
+            text: `Conector já está na versão mais recente (v${curV}).`,
+            manual: true,
+          });
+          window.setTimeout(() => setConnectorFeedback(null), 3000);
         }
       } else if (!silent) {
         setConnectorFeedback({
@@ -632,7 +614,7 @@ export function EvoVersionWatchBadge({
         });
       }
     } catch {
-      const confirmedVer = await probeConnectorUpgraded(effTargetVer);
+      const confirmedVer = await probeConnectorUpgraded(effTargetVer, effForce);
       if (confirmedVer) {
         setConnector((prev) => ({
           ...prev,
@@ -640,6 +622,7 @@ export function EvoVersionWatchBadge({
           version: confirmedVer,
           latestVersion: confirmedVer,
           updateAvailable: false,
+          forceVersion: false,
         }));
         if (!silent) {
           setConnectorFeedback({
@@ -870,11 +853,7 @@ export function EvoVersionWatchBadge({
                             className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#13202e] text-slate-800 dark:text-slate-200 text-[10.5px] font-mono hover:border-sky-500 inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Download size={11} />
-                            <span>
-                              {connector.needsChannelSwitch
-                                ? `Descarregar Instalador Dev v${connector.latestVersion}`
-                                : "Instalador alternativo"}
-                            </span>
+                            <span>Instalador alternativo</span>
                           </a>
                         )}
                       </>
