@@ -12,8 +12,123 @@ const BRIDGE_BASE = "http://127.0.0.1:8095";
 const RECENT_LOGINS_LS_KEY = "evogex_recent_logins_v1";
 const IDLE_TIMEOUT_LS_KEY = "evogex_idle_timeout_minutes_v1";
 const IDLE_LOGOUT_SS_KEY = "evogex_idle_logout_reason_v1";
+const LAST_ACTIVITY_LS_KEY = "evogex_last_activity_ms_v1";
+const LAST_ACTIVITY_COOKIE_MAX_AGE = 30 * 24 * 3600;
+const MIN_VALID_EPOCH_MS = 1_700_000_000_000;
 const ALLOWED_IDLE_MINUTES = new Set([15, 30, 60, 120]);
 export const DEFAULT_IDLE_TIMEOUT_MINUTES = 30;
+
+function getActivityChannelKey(): "dev" | "beta" | "prod" {
+  if (typeof window === "undefined") return "dev";
+  const h = window.location.hostname.toLowerCase();
+  if (h.startsWith("dev.") || h === "localhost" || h === "127.0.0.1") return "dev";
+  if (h.startsWith("beta.") || h.startsWith("staging.")) return "beta";
+  return "prod";
+}
+
+function getActivityCookieName(): string {
+  return `gevo_last_act_${getActivityChannelKey()}`;
+}
+
+function getSharedActivityCookieDomain(): string | null {
+  if (typeof window === "undefined") return null;
+  const h = window.location.hostname.toLowerCase();
+  if (h === "evogex.com" || h.endsWith(".evogex.com")) return ".evogex.com";
+  if (h === "gexcelapps.com" || h.endsWith(".gexcelapps.com")) return ".gexcelapps.com";
+  return null;
+}
+
+function parseValidEpochMs(raw: string | null | undefined): number {
+  if (!raw) return 0;
+  const n = Number(String(raw).trim());
+  if (!Number.isFinite(n)) return 0;
+  if (n <= MIN_VALID_EPOCH_MS || n > Date.now() + 300_000) return 0;
+  return Math.floor(n);
+}
+
+function readActivityCookieMs(): number {
+  if (typeof document === "undefined") return 0;
+  try {
+    const target = `${getActivityCookieName()}=`;
+    const parts = document.cookie ? document.cookie.split(";") : [];
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(target)) {
+        return parseValidEpochMs(decodeURIComponent(trimmed.slice(target.length)));
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return 0;
+}
+
+export function readPersistedLastActivityMs(): number {
+  if (typeof window === "undefined") return 0;
+  let lsVal = 0;
+  try {
+    lsVal = parseValidEpochMs(localStorage.getItem(LAST_ACTIVITY_LS_KEY));
+  } catch {
+    lsVal = 0;
+  }
+  const cookieVal = readActivityCookieMs();
+  return Math.max(lsVal, cookieVal);
+}
+
+export function writePersistedLastActivityMs(tsMs: number): void {
+  const clean = parseValidEpochMs(String(tsMs));
+  if (!clean || typeof window === "undefined") return;
+  try {
+    localStorage.setItem(LAST_ACTIVITY_LS_KEY, String(clean));
+  } catch {
+    // ignore
+  }
+  if (typeof document === "undefined") return;
+  try {
+    const name = getActivityCookieName();
+    const domain = getSharedActivityCookieDomain();
+    const isHttps = window.location.protocol === "https:";
+    const pieces = [
+      `${name}=${encodeURIComponent(String(clean))}`,
+      "Path=/",
+      `Max-Age=${LAST_ACTIVITY_COOKIE_MAX_AGE}`,
+      "SameSite=Lax",
+    ];
+    if (domain) pieces.push(`Domain=${domain}`);
+    if (isHttps) pieces.push("Secure");
+    document.cookie = pieces.join("; ");
+  } catch {
+    // ignore
+  }
+}
+
+export function clearPersistedLastActivityMs(): void {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem(LAST_ACTIVITY_LS_KEY);
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof document === "undefined") return;
+  try {
+    const name = getActivityCookieName();
+    const domain = getSharedActivityCookieDomain();
+    const isHttps = typeof window !== "undefined" && window.location.protocol === "https:";
+    const sec = isHttps ? "; Secure" : "";
+    document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax${sec}`;
+    if (domain) {
+      document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax; Domain=${domain}${sec}`;
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function markEvoSessionFreshLogin(): void {
+  writePersistedLastActivityMs(Date.now());
+  void touchEvoSessionActivity();
+}
 
 function normalizeIdleMinutes(raw: unknown): number {
   const num = Number(raw);
@@ -136,7 +251,6 @@ export async function recordRecentLoginAccount(input: {
       }),
       signal: AbortSignal.timeout(1800),
     });
-    void touchEvoSessionActivity();
     if (res.ok) {
       const data = await res.json().catch(() => null);
       if (data?.ok && Array.isArray(data.accounts)) {
@@ -279,30 +393,71 @@ export function useEvoInactivityLogout(options: { enabled: boolean; onLogout: ()
 
   const lastActivityRef = useRef<number>(Date.now());
   const lastBridgePingRef = useRef<number>(0);
+  const lastPersistMsRef = useRef<number>(0);
   const timeoutMinutesRef = useRef<number>(readLocalIdleTimeoutMinutes());
   const loggedOutRef = useRef<boolean>(false);
+  const wasEnabledRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (!enabled) {
+      if (wasEnabledRef.current) {
+        clearPersistedLastActivityMs();
+      }
+      wasEnabledRef.current = false;
       loggedOutRef.current = false;
       return;
     }
 
+    wasEnabledRef.current = true;
     loggedOutRef.current = false;
-    lastActivityRef.current = Date.now();
-    lastBridgePingRef.current = Date.now();
-    timeoutMinutesRef.current = readLocalIdleTimeoutMinutes();
-    void touchEvoSessionActivity().then((res) => {
-      if (res) {
-        timeoutMinutesRef.current = res.idleTimeoutMinutes;
+    const localTimeoutMin = readLocalIdleTimeoutMinutes();
+    const persistedMs = readPersistedLastActivityMs();
+
+    // Verificação síncrona imediata ao reabrir a app (evita flash do painel se já expirou)
+    if (persistedMs > 0 && Date.now() - persistedMs >= localTimeoutMin * 60_000) {
+      loggedOutRef.current = true;
+      clearPersistedLastActivityMs();
+      markIdleLogoutReason(localTimeoutMin);
+      onLogoutRef.current();
+      return;
+    }
+
+    let cancelled = false;
+    timeoutMinutesRef.current = localTimeoutMin;
+    lastActivityRef.current = persistedMs > 0 ? persistedMs : Date.now();
+    lastBridgePingRef.current = 0;
+    lastPersistMsRef.current = 0;
+
+    // Consulta passiva ao Conector Local ANTES de renovar a atividade (valida tempo fechado)
+    void fetchEvoSessionActivity().then((remote) => {
+      if (cancelled || loggedOutRef.current) return;
+      const effTimeoutMin = remote ? remote.idleTimeoutMinutes : localTimeoutMin;
+      timeoutMinutesRef.current = effTimeoutMin;
+      const effLastMs = Math.max(persistedMs, remote?.lastActivityMs || 0);
+      if (effLastMs > 0 && Date.now() - effLastMs >= effTimeoutMin * 60_000) {
+        loggedOutRef.current = true;
+        clearPersistedLastActivityMs();
+        markIdleLogoutReason(effTimeoutMin);
+        onLogoutRef.current();
+        return;
       }
+      const nowTs = Date.now();
+      lastActivityRef.current = nowTs;
+      lastPersistMsRef.current = nowTs;
+      lastBridgePingRef.current = nowTs;
+      writePersistedLastActivityMs(nowTs);
+      void touchEvoSessionActivity();
     });
 
     const recordLocalActivity = () => {
       const now = Date.now();
       if (now - lastActivityRef.current < 5000) return;
       lastActivityRef.current = now;
-      if (now - lastBridgePingRef.current >= 45000) {
+      if (now - lastPersistMsRef.current >= 10_000) {
+        lastPersistMsRef.current = now;
+        writePersistedLastActivityMs(now);
+      }
+      if (now - lastBridgePingRef.current >= 45_000) {
         lastBridgePingRef.current = now;
         void touchEvoSessionActivity().then((res) => {
           if (res) {
@@ -314,12 +469,16 @@ export function useEvoInactivityLogout(options: { enabled: boolean; onLogout: ()
 
     const evaluateIdle = async () => {
       if (loggedOutRef.current) return;
+      const sharedMs = readPersistedLastActivityMs();
+      if (sharedMs > lastActivityRef.current) {
+        lastActivityRef.current = sharedMs;
+      }
       const now = Date.now();
       const timeoutMs = timeoutMinutesRef.current * 60_000;
       if (now - lastActivityRef.current < timeoutMs) return;
 
       const remote = await fetchEvoSessionActivity();
-      if (loggedOutRef.current) return;
+      if (cancelled || loggedOutRef.current) return;
       if (remote) {
         timeoutMinutesRef.current = remote.idleTimeoutMinutes;
         if (remote.lastActivityMs > lastActivityRef.current) {
@@ -332,6 +491,7 @@ export function useEvoInactivityLogout(options: { enabled: boolean; onLogout: ()
       }
 
       loggedOutRef.current = true;
+      clearPersistedLastActivityMs();
       markIdleLogoutReason(timeoutMinutesRef.current);
       onLogoutRef.current();
     };
@@ -339,6 +499,12 @@ export function useEvoInactivityLogout(options: { enabled: boolean; onLogout: ()
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
         void evaluateIdle();
+      }
+    };
+
+    const onPersistBeforeClose = () => {
+      if (!loggedOutRef.current && lastActivityRef.current > 0) {
+        writePersistedLastActivityMs(lastActivityRef.current);
       }
     };
 
@@ -352,15 +518,20 @@ export function useEvoInactivityLogout(options: { enabled: boolean; onLogout: ()
     ];
     events.forEach((evt) => window.addEventListener(evt, recordLocalActivity, { passive: true }));
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPersistBeforeClose);
+    window.addEventListener("beforeunload", onPersistBeforeClose);
 
     const timer = window.setInterval(() => {
       void evaluateIdle();
     }, 20_000);
 
     return () => {
+      cancelled = true;
       window.clearInterval(timer);
       events.forEach((evt) => window.removeEventListener(evt, recordLocalActivity));
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPersistBeforeClose);
+      window.removeEventListener("beforeunload", onPersistBeforeClose);
     };
   }, [enabled]);
 }

@@ -21,6 +21,7 @@ import { obterDeviceIdPosto } from "../lib/localFsBridge";
 import {
   consumeIdleLogoutReason,
   loadRecentLoginAccounts,
+  markEvoSessionFreshLogin,
   readLocalRecentLoginAccounts,
   recordRecentLoginAccount,
   removeRecentLoginAccount,
@@ -293,6 +294,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
           empresa: officesArr?.[0]?.officeName || inspectedTenant?.office_name || inspectedTenant?.nome_empresa || "",
           role: activatedUser.role,
         });
+        markEvoSessionFreshLogin();
         onAuthenticated(activatedUser);
         return;
       }
@@ -367,6 +369,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
           empresa: officesArr?.[0]?.officeName || "",
           role: logged.role,
         });
+        markEvoSessionFreshLogin();
         onAuthenticated(logged);
         return;
       }
@@ -422,6 +425,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
       const data = await resp.json().catch(() => null);
       if (resp.ok && data?.ok && data?.user) {
         const officesArr = data.offices || data.user?.offices || [];
+        markEvoSessionFreshLogin();
         onAuthenticated({
           ...data.user,
           token: data.token,
