@@ -254,14 +254,8 @@ def obter_alimentar_xml_legado() -> bool:
     """
     Indica se o sistema deve continuar a alimentar em paralelo os ficheiros XML legados
     do Gexcel Apps (BdsefaturaV3 e BdsRV) além da gravação moderna em SQLite (BdsefaturaV4).
-    Por defeito: True em local Windows; False em Cloud Zero-Storage.
+    Por defeito: True em local Windows; False em Cloud Zero-Storage (salvo ativação explícita do utilizador).
     """
-    try:
-        import workspace_context
-        if workspace_context.is_cloud_zero_storage():
-            return False
-    except Exception:
-        pass
     _init_config_rv_db()
     ctrl_db = pb_client.obter_db_controlo_path()
     try:
@@ -271,6 +265,12 @@ def obter_alimentar_xml_legado() -> bool:
             row = c.fetchone()
             if row and row[0] is not None:
                 return str(row[0]).strip().lower() not in ("0", "false", "nao", "não", "off")
+    except Exception:
+        pass
+    try:
+        import workspace_context
+        if workspace_context.is_cloud_zero_storage():
+            return False
     except Exception:
         pass
     return True

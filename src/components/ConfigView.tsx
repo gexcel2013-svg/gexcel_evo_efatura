@@ -49,6 +49,8 @@ import {
   escolherPastaDadosGexcelAntigos,
   sincronizarSqlitesParaPastaLocal,
   abrirPastaNoExploradorNativo,
+  obterAlimentarXmlLegadoAtivo,
+  guardarConfigXmlLegadoNoConectorLocal,
   type ConectorLocalEvogexEstado,
   type LocalFsCentroConfig,
 } from '../lib/localFsBridge';
@@ -97,10 +99,7 @@ export function ConfigView() {
     return h;
   }, [token]);
 
-  const [alimentarXmlLegado, setAlimentarXmlLegado] = useState<boolean>(() => {
-    const saved = localStorage.getItem('gexcel_alimentar_xml_legado');
-    return saved !== null ? saved === 'true' : true;
-  });
+  const [alimentarXmlLegado, setAlimentarXmlLegado] = useState<boolean>(() => obterAlimentarXmlLegadoAtivo());
   const [salvandoCentro, setSalvandoCentro] = useState<boolean>(false);
   const [sincronizandoSqlites, setSincronizandoSqlites] = useState<boolean>(false);
   const [mensagemSucesso, setMensagemSucesso] = useState<string | null>(null);
@@ -113,7 +112,10 @@ export function ConfigView() {
     online: false,
     version: '',
     evogexFsSupported: false,
+    legacyFsSupported: false,
     pastaEvogex: '',
+    pastaGexcelAntiga: '',
+    alimentarXmlLegado: null,
     pbEntitiesCount: 0,
   });
   const [caminhoPropostoEvogex, setCaminhoPropostoEvogex] = useState<string>(
@@ -464,12 +466,17 @@ export function ConfigView() {
   }, [isCloudClient, getHeaders, refreshUsers, aplicarEstadoNuvem]);
 
   useEffect(() => {
+    const refreshXmlFlag = () => setAlimentarXmlLegado(obterAlimentarXmlLegadoAtivo());
+    window.addEventListener('gexcel-xml-legado-updated', refreshXmlFlag);
     carregarListaUtilizadores();
     fetch('http://127.0.0.1:8015/api/recibos-verdes/config')
       .then(r => r.ok ? r.json() : null)
       .then(cfg => {
         if (cfg) {
-          if (typeof cfg.alimentar_xml_legado === 'boolean') {
+          if (
+            typeof cfg.alimentar_xml_legado === 'boolean' &&
+            localStorage.getItem('gexcel_alimentar_xml_legado') === null
+          ) {
             setAlimentarXmlLegado(cfg.alimentar_xml_legado);
             localStorage.setItem('gexcel_alimentar_xml_legado', String(cfg.alimentar_xml_legado));
           }
@@ -482,6 +489,9 @@ export function ConfigView() {
         }
       })
       .catch(() => {});
+    return () => {
+      window.removeEventListener('gexcel-xml-legado-updated', refreshXmlFlag);
+    };
   }, [carregarListaUtilizadores]);
 
   const activeOfficeMeta = useMemo(() => {
@@ -648,7 +658,7 @@ export function ConfigView() {
       localFsCfg?.nome ||
       'Escritório Principal';
     const evoLimpo = (caminhoPropostoEvogex || sugerirPastaEvogexPorEscritorio(targetId, activeCentroSelecionado?.office_seq)).trim();
-    const antLimpo = (localFsCfg?.pasta_gexcel_antiga_display || caminhoPropostoAntiga || '').trim();
+    const antLimpo = (caminhoPropostoAntiga || localFsCfg?.pasta_gexcel_antiga_display || '').trim();
     const novoCfg: LocalFsCentroConfig = {
       id: targetId,
       nome: nomeLimpo,
@@ -672,6 +682,9 @@ export function ConfigView() {
     setNomePropostoEscritorio(nomeLimpo);
     if (conectorEstado.online && novoCfg.pasta_evogex_display) {
       await guardarPastaEvogexNoConectorLocal(novoCfg.pasta_evogex_display);
+    }
+    if (conectorEstado.online && isWindowsPath(antLimpo)) {
+      await guardarConfigXmlLegadoNoConectorLocal({ pastaGexcelAntiga: antLimpo });
     }
     if (isCloudClient) {
       await syncCloudOfficeMetadata(novoCfg.id, novoCfg.nome, novoCfg.pasta_evogex_display, novoCfg.pasta_gexcel_antiga_display);
@@ -750,6 +763,11 @@ export function ConfigView() {
       if (res.config.pasta_evogex_display) {
         setCaminhoPropostoEvogex(res.config.pasta_evogex_display);
       }
+      if (isWindowsPath(res.config.pasta_gexcel_antiga_display)) {
+        await guardarConfigXmlLegadoNoConectorLocal({
+          pastaGexcelAntiga: res.config.pasta_gexcel_antiga_display,
+        });
+      }
       if (paraModal) {
         setFormCentroPastaAntiga(res.config.pasta_gexcel_antiga_display);
         if (res.config.pasta_evogex_display && !formCentroPastaEvogex) {
@@ -796,7 +814,11 @@ export function ConfigView() {
 
   const handleToggleXmlLegado = async (novoEstado: boolean) => {
     setAlimentarXmlLegado(novoEstado);
-    localStorage.setItem('gexcel_alimentar_xml_legado', String(novoEstado));
+    const antLimpoValido = (caminhoPropostoAntiga || localFsCfg?.pasta_gexcel_antiga_display || '').trim();
+    await guardarConfigXmlLegadoNoConectorLocal({
+      ativo: novoEstado,
+      pastaGexcelAntiga: isWindowsPath(antLimpoValido) ? antLimpoValido : undefined,
+    });
     try {
       const res = await fetch('http://127.0.0.1:8015/api/app/config/xml-legado', {
         method: 'POST',
@@ -806,8 +828,8 @@ export function ConfigView() {
       if (res.ok) {
         setMensagemSucesso(
           novoEstado
-            ? 'Alimentação paralela dos ficheiros XML do evoGex Apps (BdsefaturaV3 e BdsRV) ATIVADA.'
-            : 'Modo 100% SQLite (BdsefaturaV4) ativo — geração de ficheiros XML legados desativada.'
+            ? 'Alimentação paralela dos ficheiros XML antigos (BdsefaturaV3 e BdsRV) ATIVADA.'
+            : 'Modo 100% SQLite (BdsefaturaV4) ativo — geração de ficheiros XML antigos desativada.'
         );
       }
     } catch {}
@@ -1960,7 +1982,7 @@ export function ConfigView() {
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
-                Mantém os mapas Excel antigos atualizados ao mesmo tempo que grava nas novas bases SQLite (<code className="text-[10.5px]">C:\Dados_evoGex\BdsefaturaV4</code>).
+                Mantém os mapas Excel antigos atualizados em paralelo ({localFsCfg?.pasta_v3_display || `${caminhoPropostoAntiga || 'Dados GexcelApps'}\\BdsefaturaV3`} e BdsRV) ao mesmo tempo que grava nas novas bases SQLite ({localFsCfg?.pasta_v4_display || `${caminhoPropostoEvogex || 'Dados_evoGex'}\\BdsefaturaV4`}).
               </p>
             </div>
           </label>

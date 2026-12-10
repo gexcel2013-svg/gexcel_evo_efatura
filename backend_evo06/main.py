@@ -2990,7 +2990,7 @@ def extrair_faturas(req: ExtracaoRequest, lic = Depends(verificar_licenca_ativa)
 
     modo_saida = (req.modo_saida or "sqlite").strip().lower()
     salvar_sqlite = modo_saida not in ("apenas_memoria", "apenas_xml")
-    gerar_xml = (not workspace_context.is_cloud_zero_storage()) and (modo_saida in ("xml", "apenas_xml", "completo", "ambos"))
+    gerar_xml = bool(req.gerar_xml_legado) or (modo_saida in ("xml", "apenas_xml", "completo", "ambos"))
     incluir_dados_memoria = True
     if not workspace_context.is_cloud_zero_storage():
         pipeline_worker.sinalizar_primeiro_plano(True, nif=req.nif)
@@ -3113,8 +3113,12 @@ def extrair_faturas(req: ExtracaoRequest, lic = Depends(verificar_licenca_ativa)
                         req.nif,
                         horizontal_rows[1:],
                         as_buyer=as_buyer,
-                        pasta_raiz=req.pasta_raiz_dados or pb_client.obter_pasta_dados_raiz(),
-                        caminho_personalizado=req.caminho_xml_personalizado,
+                        pasta_raiz=(
+                            pb_client.obter_pasta_dados_raiz()
+                            if workspace_context.is_cloud_zero_storage()
+                            else (req.pasta_raiz_dados or pb_client.obter_pasta_dados_raiz())
+                        ),
+                        caminho_personalizado=None if workspace_context.is_cloud_zero_storage() else req.caminho_xml_personalizado,
                         data_inicio=req.data_inicio,
                         data_fim=req.data_fim,
                         total_esperado=grand_total_esperado,
@@ -3421,8 +3425,12 @@ def extrair_faturas(req: ExtracaoRequest, lic = Depends(verificar_licenca_ativa)
                 req.nif,
                 horizontal_rows[1:],
                 as_buyer=as_buyer,
-                pasta_raiz=req.pasta_raiz_dados or pb_client.obter_pasta_dados_raiz(),
-                caminho_personalizado=req.caminho_xml_personalizado,
+                pasta_raiz=(
+                    pb_client.obter_pasta_dados_raiz()
+                    if workspace_context.is_cloud_zero_storage()
+                    else (req.pasta_raiz_dados or pb_client.obter_pasta_dados_raiz())
+                ),
+                caminho_personalizado=None if workspace_context.is_cloud_zero_storage() else req.caminho_xml_personalizado,
                 data_inicio=req.data_inicio,
                 data_fim=req.data_fim,
                 total_esperado=grand_total_esperado or total_documentos_finais,
@@ -4118,9 +4126,7 @@ def _run_extracao_worker(
         tipo_str = "compras" if as_buyer else "vendas"
         modo_saida_clean = (modo_saida or "sqlite").strip().lower()
         salvar_sqlite = modo_saida_clean not in ("apenas_memoria", "apenas_xml")
-        gerar_xml = (not workspace_context.is_cloud_zero_storage()) and (
-            bool(gerar_xml_legado) or (modo_saida_clean in ("xml", "apenas_xml", "completo", "ambos"))
-        )
+        gerar_xml = bool(gerar_xml_legado) or (modo_saida_clean in ("xml", "apenas_xml", "completo", "ambos"))
         apenas_sqlite_direto = (modo_saida_clean in ("sqlite", "apenas_sqlite")) and salvar_sqlite and not gerar_xml and not (obter_anuladas and as_buyer)
         incluir_dados_memoria = not apenas_sqlite_direto
 
@@ -4652,8 +4658,12 @@ def _run_extracao_worker(
                     nif,
                     horizontal_rows[1:],
                     as_buyer=as_buyer,
-                    pasta_raiz=pasta_raiz_dados or pb_client.obter_pasta_dados_raiz(),
-                    caminho_personalizado=caminho_xml_personalizado,
+                    pasta_raiz=(
+                        pb_client.obter_pasta_dados_raiz()
+                        if workspace_context.is_cloud_zero_storage()
+                        else (pasta_raiz_dados or pb_client.obter_pasta_dados_raiz())
+                    ),
+                    caminho_personalizado=None if workspace_context.is_cloud_zero_storage() else caminho_xml_personalizado,
                     data_inicio=data_inicio,
                     data_fim=data_fim,
                     total_esperado=total_esperado,
@@ -6673,6 +6683,93 @@ def api_exportar_sqlite_nif(nif: str, request: Request, incluir_globais: bool = 
     }
 
 
+@app.get("/api/efatura/exportar-xml-legado/{nif}")
+def api_exportar_xml_legado_nif(nif: str, request: Request, limpar: bool = True):
+    """
+    Devolve os ficheiros XML legados (BdsefaturaV3 e BdsRV) gerados temporariamente para o NIF (em Base64)
+    para espelhamento na pasta antiga do cliente pelo browser/Conector Local.
+    Em modo Cloud Zero-Storage, elimina imediatamente os XMLs temporários da Hetzner após leitura.
+    """
+    import base64
+    block_resp = _enforcar_politica_teletrabalho(request, bloquear_lote=True)
+    if block_resp is not None:
+        return block_resp
+
+    nif_clean = re.sub(r"[^0-9]", "", str(nif or "")).strip()[:9]
+    raiz = Path(pb_client.obter_pasta_dados_raiz())
+    ficheiros = []
+    para_apagar: List[Path] = []
+    vistos: set[str] = set()
+
+    if nif_clean and raiz.exists():
+        v3_root = raiz / "BdsefaturaV3"
+        if v3_root.exists() and v3_root.is_dir():
+            for tipo_cv in ("C", "V", "c", "v"):
+                tipo_dir = v3_root / tipo_cv
+                if not tipo_dir.exists() or not tipo_dir.is_dir():
+                    continue
+                try:
+                    ano_dirs = sorted(tipo_dir.iterdir())
+                except OSError:
+                    continue
+                for ano_dir in ano_dirs:
+                    if not ano_dir.is_dir():
+                        continue
+                    nif_dir = ano_dir / nif_clean
+                    if not nif_dir.exists() or not nif_dir.is_dir():
+                        continue
+                    for xml_file in sorted(nif_dir.glob("*.xml")):
+                        if not xml_file.is_file():
+                            continue
+                        rel_path = xml_file.relative_to(raiz).as_posix()
+                        if rel_path in vistos:
+                            continue
+                        vistos.add(rel_path)
+                        raw_bytes = xml_file.read_bytes()
+                        ficheiros.append({
+                            "rel_path": rel_path,
+                            "filename": xml_file.name,
+                            "size": len(raw_bytes),
+                            "base64": base64.b64encode(raw_bytes).decode("ascii"),
+                        })
+                        para_apagar.append(xml_file)
+
+        bdsrv_root = raiz / "BdsRV"
+        if bdsrv_root.exists() and bdsrv_root.is_dir():
+            for xml_file in sorted(bdsrv_root.rglob("*.xml")):
+                if not xml_file.is_file():
+                    continue
+                if nif_clean not in xml_file.name and nif_clean not in xml_file.parts:
+                    continue
+                rel_path = xml_file.relative_to(raiz).as_posix()
+                if rel_path in vistos:
+                    continue
+                vistos.add(rel_path)
+                raw_bytes = xml_file.read_bytes()
+                ficheiros.append({
+                    "rel_path": rel_path,
+                    "filename": xml_file.name,
+                    "size": len(raw_bytes),
+                    "base64": base64.b64encode(raw_bytes).decode("ascii"),
+                })
+                para_apagar.append(xml_file)
+
+    if limpar and workspace_context.is_cloud_zero_storage():
+        for f_del in para_apagar:
+            try:
+                f_del.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+    return {
+        "status": "sucesso",
+        "assinatura": "API Importador e-Fatura Gexcel",
+        "nif": nif_clean,
+        "total_ficheiros": len(ficheiros),
+        "ficheiros": ficheiros,
+    }
+
+
 @app.get("/api/efatura/exportar-todos-sqlites")
 def api_exportar_todos_sqlites(request: Request):
     """
@@ -6883,7 +6980,7 @@ def api_obter_app_config():
             "modo_dados": "integrado",
             "setup_concluido": True,
             "setup_completo": True,
-            "alimentar_xml_legado": False,
+            "alimentar_xml_legado": recibos_verdes_service.obter_alimentar_xml_legado(),
             "centros_dados": [],
             "centro_dados_ativo_id": ws_id,
             "centro_dados_nome": "Posto Cloud Zero-Storage",
@@ -6923,10 +7020,11 @@ def api_obter_app_config():
 def api_definir_xml_legado(req: AppXmlLegadoRequest):
     """Ativa ou desativa a alimentação paralela dos ficheiros XML legados do Gexcel Apps (BdsefaturaV3 e BdsRV)."""
     if workspace_context.is_cloud_zero_storage():
+        ativo = recibos_verdes_service.guardar_alimentar_xml_legado(req.alimentar_xml_legado)
         return {
-            "status": "ok",
+            "status": "sucesso",
             "assinatura": "API Importador e-Fatura Gexcel",
-            "alimentar_xml_legado": False,
+            "alimentar_xml_legado": ativo,
             "config": api_obter_app_config()["config"]
         }
     ativo = recibos_verdes_service.guardar_alimentar_xml_legado(req.alimentar_xml_legado)

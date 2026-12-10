@@ -60,6 +60,8 @@ const IDB_NAME = 'gexcel_evogex_fs_db';
 const IDB_STORE = 'dir_handles';
 const LOCAL_BRIDGE_BASE = 'http://127.0.0.1:8095';
 const MIN_CONNECTOR_VERSION_EVOGEX_FS = '2.5.30';
+const MIN_CONNECTOR_VERSION_LEGACY_FS = '2.5.31';
+const XML_LEGADO_STORAGE_KEY = 'gexcel_alimentar_xml_legado';
 
 let activeEvogexHandle: any = null;
 let activeEvogexHandleId: string | null = null;
@@ -70,7 +72,10 @@ export interface ConectorLocalEvogexEstado {
   online: boolean;
   version: string;
   evogexFsSupported: boolean;
+  legacyFsSupported: boolean;
   pastaEvogex: string;
+  pastaGexcelAntiga: string;
+  alimentarXmlLegado: boolean | null;
   pbEntitiesCount: number;
 }
 
@@ -131,7 +136,7 @@ export function derivarPastaEvogexDeHealth(health: any): string {
 async function dispararAutoUpdateConectorSeDesatualizado(versaoAtual: string): Promise<void> {
   if (typeof window === 'undefined' || readSharedSandboxMeta()) return;
   const v = String(versaoAtual || '').trim();
-  if (!v || compareSemverStr(v, MIN_CONNECTOR_VERSION_EVOGEX_FS) >= 0) return;
+  if (!v || compareSemverStr(v, MIN_CONNECTOR_VERSION_LEGACY_FS) >= 0) return;
   if (Date.now() - _lastConnectorAutoUpdateAt < 3 * 60 * 1000) return;
   _lastConnectorAutoUpdateAt = Date.now();
   try {
@@ -195,12 +200,60 @@ function sincronizarPastaConectorLocalNoEstado(pastaEvogex: string, pbEntitiesCo
   }
 }
 
+function sincronizarPastaAntigaConectorLocalNoEstado(pastaAntiga: string): void {
+  if (!isWindowsPath(pastaAntiga)) return;
+  const cleanAntiga = pastaAntiga.trim().replace(/\\+$/, '');
+  try {
+    const cur = obterLocalFsCentroConfig();
+    const curId = cur?.id || 'escritorio-principal';
+    const curAnt = (cur?.pasta_gexcel_antiga_display || '').trim().replace(/\\+$/, '');
+    const isPlaceholder = !curAnt || curAnt.toLowerCase() === 'c:\\dados_gexcelapps';
+    const needsUpdate = !cur || isPlaceholder || !cur.antiga_confirmada;
+    if (!needsUpdate || curAnt.toLowerCase() === cleanAntiga.toLowerCase()) return;
+    const nextCfg = normalizeLocalFsCentro(
+      {
+        ...cur,
+        id: curId,
+        nome: cur?.nome || 'Escritório Principal',
+        hostname: cur?.hostname || 'COMPUTADOR-LOCAL',
+        pasta_gexcel_antiga_display: cleanAntiga,
+        pasta_v3_display: `${cleanAntiga}\\BdsefaturaV3`,
+        pasta_bdsrv_display: `${cleanAntiga}\\BdsRV`,
+        antiga_confirmada: true,
+        updated_at: new Date().toISOString(),
+      },
+      curId
+    );
+    const map = readRawCentrosMap();
+    map[nextCfg.id] = nextCfg;
+    writeCentrosMap(map);
+    localStorage.setItem(ACTIVE_ID_STORAGE_KEY, nextCfg.id);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextCfg));
+    const sharedPrev = readSharedCentroMeta(nextCfg.id);
+    writeSharedCentroMeta({
+      id: nextCfg.id,
+      nome: nextCfg.nome,
+      pastaEvogex: nextCfg.pasta_evogex_display,
+      pastaAntiga: nextCfg.pasta_gexcel_antiga_display,
+      evogexConfirmado: Boolean(nextCfg.evogex_confirmado || sharedPrev?.evogexConfirmado),
+      entidadesCount: Number(nextCfg.total_entidades_carregadas ?? sharedPrev?.entidadesCount ?? 0),
+      makeActive: true,
+    });
+    window.dispatchEvent(new CustomEvent('gexcel-local-fs-updated', { detail: nextCfg }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function obterEstadoConectorLocalEvogex(force = false): Promise<ConectorLocalEvogexEstado> {
   const offline: ConectorLocalEvogexEstado = {
     online: false,
     version: '',
     evogexFsSupported: false,
+    legacyFsSupported: false,
     pastaEvogex: '',
+    pastaGexcelAntiga: '',
+    alimentarXmlLegado: null,
     pbEntitiesCount: 0,
   };
   if (typeof window === 'undefined' || readSharedSandboxMeta() || isTeleworkSessionActive()) {
@@ -252,23 +305,48 @@ export async function obterEstadoConectorLocalEvogex(force = false): Promise<Con
 
     const version = String(hData.connector_version || hData.version || '').trim();
     const pastaEvogex = derivarPastaEvogexDeHealth(hData);
+    const rawAntiga = String(hData.pasta_gexcel_antiga || hData.end_dados_gexcel_apps || '').trim();
+    const pastaGexcelAntiga = isWindowsPath(rawAntiga) ? rawAntiga.replace(/\\+$/, '') : '';
+    const alimentarXmlLegado =
+      typeof hData.alimentar_xml_legado === 'boolean' ? hData.alimentar_xml_legado : null;
     const pbEntitiesCount = Number(hData.pb_entities_count || 0);
     const evogexFsSupported = Boolean(
       hData.evogex_fs_supported || (version && compareSemverStr(version, MIN_CONNECTOR_VERSION_EVOGEX_FS) >= 0)
+    );
+    const legacyFsSupported = Boolean(
+      hData.legacy_fs_supported || (version && compareSemverStr(version, MIN_CONNECTOR_VERSION_LEGACY_FS) >= 0)
     );
 
     const state: ConectorLocalEvogexEstado = {
       online: true,
       version,
       evogexFsSupported,
+      legacyFsSupported,
       pastaEvogex,
+      pastaGexcelAntiga,
+      alimentarXmlLegado,
       pbEntitiesCount,
     };
     _cachedConnectorState = { state, at: Date.now() };
     if (pastaEvogex) {
       sincronizarPastaConectorLocalNoEstado(pastaEvogex, pbEntitiesCount);
     }
-    if (!evogexFsSupported && version) {
+    if (pastaGexcelAntiga) {
+      sincronizarPastaAntigaConectorLocalNoEstado(pastaGexcelAntiga);
+    }
+    if (alimentarXmlLegado !== null && localStorage.getItem(XML_LEGADO_STORAGE_KEY) === null) {
+      try {
+        localStorage.setItem(XML_LEGADO_STORAGE_KEY, String(alimentarXmlLegado));
+        window.dispatchEvent(
+          new CustomEvent('gexcel-xml-legado-updated', {
+            detail: { ativo: alimentarXmlLegado, pastaGexcelAntiga },
+          })
+        );
+      } catch {
+        // ignore storage errors
+      }
+    }
+    if (!legacyFsSupported && version) {
       void dispararAutoUpdateConectorSeDesatualizado(version);
     }
     return state;
@@ -298,6 +376,77 @@ export async function guardarPastaEvogexNoConectorLocal(caminho: string): Promis
     const data = await res.json().catch(() => null);
     if (!res.ok || data?.success === false) {
       return { ok: false, erro: String(data?.error || 'Não foi possível atualizar a pasta no Conector Local.') };
+    }
+    _cachedConnectorState = null;
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, erro: err?.message || 'Falha de comunicação com o Conector Local.' };
+  }
+}
+
+export function obterAlimentarXmlLegadoAtivo(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const saved = localStorage.getItem(XML_LEGADO_STORAGE_KEY);
+    const isLocalMotor = (window as any).__GEXCEL_MOTOR_SOURCE__ === 'local';
+    if (saved !== null) {
+      return saved === 'true';
+    }
+    return isLocalMotor;
+  } catch {
+    return false;
+  }
+}
+
+export async function guardarConfigXmlLegadoNoConectorLocal(opts: {
+  ativo?: boolean;
+  pastaGexcelAntiga?: string;
+}): Promise<{ ok: boolean; erro?: string }> {
+  const payload: Record<string, any> = {};
+  if (typeof opts.ativo === 'boolean') {
+    try {
+      localStorage.setItem(XML_LEGADO_STORAGE_KEY, String(opts.ativo));
+    } catch {
+      // ignore
+    }
+    payload.alimentar_xml_legado = opts.ativo;
+  }
+  const antClean = String(opts.pastaGexcelAntiga || '').trim().replace(/\\+$/, '');
+  if (isWindowsPath(antClean)) {
+    payload.pasta_gexcel_antiga = antClean;
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('gexcel-xml-legado-updated', {
+        detail: {
+          ativo: typeof opts.ativo === 'boolean' ? opts.ativo : obterAlimentarXmlLegadoAtivo(),
+          pastaGexcelAntiga: isWindowsPath(antClean) ? antClean : undefined,
+        },
+      })
+    );
+  }
+  if (Object.keys(payload).length === 0) return { ok: true };
+  if (typeof window === 'undefined' || readSharedSandboxMeta() || isTeleworkSessionActive()) {
+    return { ok: true };
+  }
+  const br = await obterEstadoConectorLocalEvogex(false);
+  if (!br.online) {
+    return { ok: true };
+  }
+  try {
+    const res = await fetch(`${LOCAL_BRIDGE_BASE}/api/safedrive/settings`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Evo-Local-Only': '1',
+        'X-Evo-Workspace-Id': obterWorkspaceIdIsolado(),
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(6000),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || data?.success === false) {
+      return { ok: false, erro: String(data?.error || 'Não foi possível guardar a preferência no Conector Local.') };
     }
     _cachedConnectorState = null;
     return { ok: true };
@@ -1228,6 +1377,120 @@ export function sincronizarSqlitesParaPastaLocal(nif?: string, pedirPermissao = 
   return run;
 }
 
+let xmlLegadoSyncQueue: Promise<number> = Promise.resolve(0);
+
+async function obterHandleAntigaAtivo(pedirPermissao = false): Promise<any | null> {
+  const cfg = obterLocalFsCentroConfig();
+  const curId = (cfg?.id || 'escritorio-principal').trim();
+  let antHandle = activeAntigaHandle && activeAntigaHandleId === curId ? activeAntigaHandle : null;
+  if (!antHandle) {
+    antHandle = await loadHandleIdb(`gexcel_antiga_root::${curId}`);
+    if (!antHandle && (curId === 'escritorio-principal' || /-E01$/i.test(curId))) {
+      antHandle = await loadHandleIdb('gexcel_antiga_root');
+    }
+    if (antHandle) {
+      activeAntigaHandle = antHandle;
+      activeAntigaHandleId = curId;
+    }
+  }
+  if (!antHandle) return null;
+  if (typeof antHandle.queryPermission === 'function') {
+    const perm = await antHandle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
+    if (perm === 'granted') return antHandle;
+    if (!pedirPermissao) return null;
+    if (typeof antHandle.requestPermission === 'function') {
+      const req = await antHandle.requestPermission({ mode: 'readwrite' }).catch(() => 'denied');
+      return req === 'granted' ? antHandle : null;
+    }
+    return null;
+  }
+  return antHandle;
+}
+
+/**
+ * Descarrega os XMLs legados (BdsefaturaV3 e BdsRV) gerados temporariamente na Hetzner para uma empresa
+ * e grava-os fisicamente na pasta antiga Dados GexcelApps do cliente, limpando a Hetzner em seguida.
+ */
+export function sincronizarXmlLegadoParaPastaAntiga(nif: string, pedirPermissao = false): Promise<number> {
+  const exec = async (): Promise<number> => {
+    try {
+      if (!nif) return 0;
+      if (typeof window !== 'undefined' && (window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') {
+        return 0;
+      }
+      if (readSharedSandboxMeta() || isTeleworkSessionActive()) return 0;
+      if (!obterAlimentarXmlLegadoAtivo()) return 0;
+
+      const nifClean = String(nif || '').replace(/\D/g, '').slice(0, 9);
+      if (nifClean.length !== 9) return 0;
+
+      const br = await obterEstadoConectorLocalEvogex(false);
+      const cfg = obterLocalFsCentroConfig();
+      const pastaAntigaAlvo =
+        (isWindowsPath(cfg?.pasta_gexcel_antiga_display) ? cfg!.pasta_gexcel_antiga_display.trim() : '') ||
+        br.pastaGexcelAntiga ||
+        '';
+
+      if (br.online && br.legacyFsSupported && isWindowsPath(pastaAntigaAlvo)) {
+        const res = await fetch(`/api/efatura/exportar-xml-legado/${encodeURIComponent(nifClean)}?limpar=true`, {
+          signal: AbortSignal.timeout(25000),
+        });
+        if (!res.ok) return 0;
+        const data = await res.json();
+        const ficheiros: Array<{ rel_path: string; base64: string }> = data.ficheiros || [];
+        if (ficheiros.length === 0) return 0;
+
+        const payload = ficheiros
+          .filter(f => f?.rel_path && f?.base64)
+          .map(f => ({
+            rel_path: f.rel_path.replace(/^[\\/]+/, ''),
+            base64: f.base64,
+          }));
+        if (payload.length === 0) return 0;
+
+        const wr = await bridgePostJson<{ ok?: boolean; gravados?: number }>(
+          '/api/bridge/legacy-fs/write-files',
+          { ficheiros: payload, pasta_gexcel_antiga: pastaAntigaAlvo },
+          30000
+        );
+        return wr?.ok ? Number(wr.gravados ?? payload.length) : 0;
+      }
+
+      const antHandle = await obterHandleAntigaAtivo(pedirPermissao);
+      if (!antHandle) return 0;
+
+      const res = await fetch(`/api/efatura/exportar-xml-legado/${encodeURIComponent(nifClean)}?limpar=true`, {
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!res.ok) return 0;
+      const data = await res.json();
+      const ficheiros: Array<{ rel_path: string; base64: string }> = data.ficheiros || [];
+      if (ficheiros.length === 0) return 0;
+
+      let gravados = 0;
+      for (const f of ficheiros) {
+        if (!f?.rel_path || !f?.base64) continue;
+        const parts = f.rel_path.split('/').filter(Boolean);
+        const fname = parts.pop();
+        if (!fname || !fname.toLowerCase().endsWith('.xml')) continue;
+        const top = parts[0]?.toLowerCase();
+        if (top !== 'bdsefaturav3' && top !== 'bdsrv') continue;
+        const bytes = base64ToUint8Array(f.base64);
+        await escreverFicheiroNoHandle(antHandle, parts, fname, bytes);
+        gravados++;
+      }
+      return gravados;
+    } catch (err) {
+      console.warn('[LOCAL FS] Aviso ao espelhar XMLs legados para a pasta antiga:', nif, err);
+      return 0;
+    }
+  };
+
+  const run = xmlLegadoSyncQueue.then(exec, exec);
+  xmlLegadoSyncQueue = run;
+  return run;
+}
+
 const pendingDiskSyncNifs = new Set<string>();
 const failedDiskSyncNifs = new Set<string>();
 let pendingGlobaisSync = false;
@@ -1353,6 +1616,9 @@ function drenarFilaSyncLocal(): Promise<void> {
 
           pendingDiskSyncNifs.delete(nif);
           if (ok) {
+            if (obterAlimentarXmlLegadoAtivo()) {
+              await sincronizarXmlLegadoParaPastaAntiga(nif, false);
+            }
             failedDiskSyncNifs.delete(nif);
             if (incluirGlobais) {
               diskSyncNifsDesdeUltimoGlobal = 0;

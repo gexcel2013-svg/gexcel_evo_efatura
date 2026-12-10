@@ -51,7 +51,10 @@ import {
   hidratarTodosSqlitesNifsSobDemanda,
   sincronizarSqlitesParaPastaLocal,
   sincronizarPdfsRecibosParaPastaLocal,
+  sincronizarXmlLegadoParaPastaAntiga,
   lerPoliticaRetencaoRecibosVerdesLocal,
+  obterAlimentarXmlLegadoAtivo,
+  guardarConfigXmlLegadoNoConectorLocal,
   type PoliticaRetencaoRvLocal,
 } from '../lib/localFsBridge';
 import { getEvoSubdomainUrl } from '../lib/evoCrossAppBridge';
@@ -175,10 +178,19 @@ export function RecibosVerdesView({
   const [incluirRendas, setIncluirRendas] = useState<boolean>(true);
   const [baixarPdfs, setBaixarPdfs] = useState<boolean>(false);
   const [reimportarTudo, setReimportarTudo] = useState<boolean>(false);
-  const [gerarXmlLegado, setGerarXmlLegado] = useState<boolean>(() => {
-    const saved = localStorage.getItem('gexcel_alimentar_xml_legado');
-    return saved !== null ? saved === 'true' : true;
-  });
+  const [gerarXmlLegado, setGerarXmlLegado] = useState<boolean>(() => obterAlimentarXmlLegadoAtivo());
+
+  useEffect(() => {
+    const syncHandler = () => {
+      setGerarXmlLegado(obterAlimentarXmlLegadoAtivo());
+    };
+    window.addEventListener('gexcel-xml-legado-updated', syncHandler);
+    window.addEventListener('gexcel-local-fs-updated', syncHandler);
+    return () => {
+      window.removeEventListener('gexcel-xml-legado-updated', syncHandler);
+      window.removeEventListener('gexcel-local-fs-updated', syncHandler);
+    };
+  }, []);
 
   // Caminhos BdsefaturaV4 (SQLite), BdsRV (XML) e Destino PDFs (fonte única: Gestor de Entidades)
   const { token: ssoToken } = useAuth();
@@ -361,7 +373,10 @@ export function RecibosVerdesView({
         if (cfg.destino_gestor) {
           setDestinoGestor(cfg.destino_gestor);
         }
-        if (typeof cfg.alimentar_xml_legado === 'boolean') {
+        if (
+          typeof cfg.alimentar_xml_legado === 'boolean' &&
+          localStorage.getItem('gexcel_alimentar_xml_legado') === null
+        ) {
           setGerarXmlLegado(cfg.alimentar_xml_legado);
           localStorage.setItem('gexcel_alimentar_xml_legado', String(cfg.alimentar_xml_legado));
         }
@@ -393,8 +408,12 @@ export function RecibosVerdesView({
         const resumoLocal = obterResumoDestinosConfigurados();
         setPastaV4(isWindowsPath(data.pasta_v4) && !resumoLocal.evogexConfirmado ? data.pasta_v4 : resumoLocal.pastaV4);
         setPastaBdsrv(isWindowsPath(data.pasta_bdsrv) && !resumoLocal.antigaConfirmada ? data.pasta_bdsrv : resumoLocal.pastaBdsrv);
-        if (typeof data.alimentar_xml_legado === 'boolean') {
+        if (
+          typeof data.alimentar_xml_legado === 'boolean' &&
+          localStorage.getItem('gexcel_alimentar_xml_legado') === null
+        ) {
           setGerarXmlLegado(data.alimentar_xml_legado);
+          localStorage.setItem('gexcel_alimentar_xml_legado', String(data.alimentar_xml_legado));
         }
         const pdfsFinal = isWindowsPath(data.pasta_pdfs) && !resumoLocal.evogexConfirmado ? data.pasta_pdfs : resumoLocal.pastaPdfs;
         setPastaPdfs(pdfsFinal);
@@ -575,6 +594,9 @@ export function RecibosVerdesView({
           await Promise.all(
             nifsConcluidos.map(async (n) => {
               await sincronizarSqlitesParaPastaLocal(n, false);
+              if (obterAlimentarXmlLegadoAtivo()) {
+                await sincronizarXmlLegadoParaPastaAntiga(n, false);
+              }
               if (baixarPdfs) {
                 await sincronizarPdfsRecibosParaPastaLocal(n, false);
               }
@@ -619,7 +641,7 @@ export function RecibosVerdesView({
 
   const toggleGerarXmlLegado = async (novoValor: boolean) => {
     setGerarXmlLegado(novoValor);
-    localStorage.setItem('gexcel_alimentar_xml_legado', String(novoValor));
+    void guardarConfigXmlLegadoNoConectorLocal({ ativo: novoValor });
     try {
       await fetch('http://127.0.0.1:8015/api/app/config/xml-legado', {
         method: 'POST',

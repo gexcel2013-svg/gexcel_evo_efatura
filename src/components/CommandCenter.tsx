@@ -57,6 +57,8 @@ import {
   obterNifsComSyncLocalPendente,
   obterContagemSyncLocalPendente,
   tentarRestaurarPermissaoSilenciosaNoClique,
+  obterAlimentarXmlLegadoAtivo,
+  guardarConfigXmlLegadoNoConectorLocal,
 } from '../lib/localFsBridge';
 
 function isTransientSyncMessage(msg?: string): boolean {
@@ -325,15 +327,22 @@ export default function CommandCenter({
   const [dataInicio, setDataInicio] = useState<string>(`${anoAtual}-01-01`);
   const [dataFim, setDataFim] = useState<string>(new Date().toISOString().split('T')[0]);
   const [reimportarTudo, setReimportarTudo] = useState<boolean>(false);
-  const [gerarXmlLegado, setGerarXmlLegado] = useState<boolean>(() => {
-    return localStorage.getItem('gexcel_alimentar_xml_legado') !== 'false';
-  });
+  const [gerarXmlLegado, setGerarXmlLegado] = useState<boolean>(() => obterAlimentarXmlLegadoAtivo());
 
   useEffect(() => {
+    const syncHandler = () => {
+      setGerarXmlLegado(obterAlimentarXmlLegadoAtivo());
+    };
+    window.addEventListener('gexcel-xml-legado-updated', syncHandler);
+    window.addEventListener('gexcel-local-fs-updated', syncHandler);
     fetch('http://127.0.0.1:8015/api/recibos-verdes/config')
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
-        if (d && typeof d.alimentar_xml_legado === 'boolean') {
+        if (
+          d &&
+          typeof d.alimentar_xml_legado === 'boolean' &&
+          localStorage.getItem('gexcel_alimentar_xml_legado') === null
+        ) {
           setGerarXmlLegado(d.alimentar_xml_legado);
           localStorage.setItem('gexcel_alimentar_xml_legado', String(d.alimentar_xml_legado));
         }
@@ -342,11 +351,15 @@ export default function CommandCenter({
         }
       })
       .catch(() => {});
+    return () => {
+      window.removeEventListener('gexcel-xml-legado-updated', syncHandler);
+      window.removeEventListener('gexcel-local-fs-updated', syncHandler);
+    };
   }, []);
 
   const toggleGerarXmlLegado = async (val: boolean) => {
     setGerarXmlLegado(val);
-    localStorage.setItem('gexcel_alimentar_xml_legado', String(val));
+    void guardarConfigXmlLegadoNoConectorLocal({ ativo: val });
     try {
       await fetch('http://127.0.0.1:8015/api/app/config/xml-legado', {
         method: 'POST',
@@ -2834,8 +2847,12 @@ export default function CommandCenter({
                         className="mt-0.5 rounded accent-emerald-600 cursor-pointer"
                       />
                       <div>
-                        <span className="block font-sans font-semibold text-foreground text-xs">Alimentar Excel Apps (XML V3)</span>
-                        <span className="block text-[9.5px] text-slate-600 dark:text-slate-400">Gera XMLs em paralelo para compatibilidade Excel.</span>
+                        <span className="block font-sans font-semibold text-foreground text-xs">Alimentar XML Antigos (BdsefaturaV3)</span>
+                        <span className="block text-[9.5px] text-slate-600 dark:text-slate-400">
+                          {gerarXmlLegado
+                            ? `Ativo · Destino: ${obterResumoDestinosConfigurados().pastaV3}`
+                            : 'Gera XMLs em paralelo para compatibilidade Excel.'}
+                        </span>
                       </div>
                     </label>
 
@@ -3754,8 +3771,12 @@ export default function CommandCenter({
                   className="mt-0.5 rounded accent-emerald-600 cursor-pointer"
                 />
                 <span>
-                  <strong className="block font-sans text-foreground">Alimentar Excel Apps (XML V3)</strong>
-                  <span className="text-[10px] text-slate-600 dark:text-slate-400">Mantém os XML legados sincronizados para Excel.</span>
+                  <strong className="block font-sans text-foreground">Alimentar XML Antigos (BdsefaturaV3)</strong>
+                  <span className="text-[10px] text-slate-600 dark:text-slate-400">
+                    {gerarXmlLegado
+                      ? `Ativo · Destino: ${obterResumoDestinosConfigurados().pastaV3}`
+                      : 'Mantém os XML antigos sincronizados para Excel.'}
+                  </span>
                 </span>
               </label>
             </div>
