@@ -31,7 +31,10 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ShieldCheck,
-  Lock
+  Lock,
+  Clock,
+  AlertTriangle,
+  CheckCircle2
 } from 'lucide-react';
 import { type Entidade2faInfo } from './SmsBridgeCard';
 import { EmpresaSelectorCombobox } from './EmpresaSelectorCombobox';
@@ -152,7 +155,12 @@ interface JobProgressRV {
   mensagem: string;
   docsAtuais: number;
   totalEsperado: number;
+  tipoErro?: string;
+  badgeLabel?: string;
+  erro?: string;
 }
+
+const MAX_CONCURRENT_RV = 4;
 
 interface RecibosVerdesViewProps {
   ano: number;
@@ -283,13 +291,20 @@ export function RecibosVerdesView({
   const [sortColMatriz, setSortColMatriz] = useState<string>('total_docs_ano');
   const [sortDirMatriz, setSortDirMatriz] = useState<'asc' | 'desc'>('desc');
 
-  // Jobs de Extração em Curso
+  // Jobs de Extração em Curso e Fila em Lotes de 4
   const [jobsPorNif, setJobsPorNif] = useState<Record<string, JobProgressRV>>({});
+  const [batchNifs, setBatchNifs] = useState<Set<string>>(new Set());
+  const [pendingNifs, setPendingNifs] = useState<Set<string>>(new Set());
   const [extraindoLote, setExtraindoLote] = useState<boolean>(false);
   const [loginEmCurso, setLoginEmCurso] = useState<string | null>(null);
   const [loginStatusMsg, setLoginStatusMsg] = useState<{ tipo: 'sucesso' | 'erro' | 'info'; texto: string } | null>(null);
   const pollingRef = useRef<number | null>(null);
   const syncedJobIdsRef = useRef<Set<string>>(new Set());
+  const pendingQueueRef = useRef<Entidade[]>([]);
+  const activeJobsMapRef = useRef<Record<string, string>>({});
+  const dispatchInFlightRef = useRef<number>(0);
+  const abortBatchRef = useRef<boolean>(false);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Estado da Consulta Detalhada de Documentos
   const hoje = new Date();
@@ -394,10 +409,15 @@ export function RecibosVerdesView({
   }, [onApiStatusChange]);
 
   // 2. Carregar Matriz Anual RV
-  const carregarMatriz = useCallback(async () => {
-    setCarregandoMatriz(true);
+  const carregarMatriz = useCallback(async (silencioso?: boolean) => {
+    const silent = silencioso === true;
+    if (!silent) {
+      setCarregandoMatriz(true);
+    }
     try {
-      await hidratarTodosSqlitesNifsSobDemanda();
+      if (!silent) {
+        await hidratarTodosSqlitesNifsSobDemanda();
+      }
       const res = await fetch(`http://127.0.0.1:8015/api/recibos-verdes/matriz/${ano}?tipo=${tipoFluxo}`);
       if (res.ok) {
         const data = await res.json();
@@ -422,7 +442,9 @@ export function RecibosVerdesView({
     } catch {
       onApiStatusChange?.(false);
     } finally {
-      setCarregandoMatriz(false);
+      if (!silent) {
+        setCarregandoMatriz(false);
+      }
     }
   }, [ano, tipoFluxo, onApiStatusChange]);
 
@@ -540,10 +562,16 @@ export function RecibosVerdesView({
     }
   }, [vista, carregarDocumentos]);
 
-  // 4. Polling de Jobs de Extração Ativos
+  const hasBatchOrActive = useMemo(
+    () =>
+      Object.values(jobsPorNif).some(j => j.status === 'em_progresso') ||
+      pendingNifs.size > 0,
+    [jobsPorNif, pendingNifs]
+  );
+
+  // 4. Polling Leve em Lote Único (POST /api/extracao/status-lote) + Avanço de Fila (máx. 4 simultâneas)
   useEffect(() => {
-    const jobsAtivos = Object.values(jobsPorNif).filter(j => j.status === 'em_progresso');
-    if (jobsAtivos.length === 0) {
+    if (!hasBatchOrActive) {
       setExtraindoLote(false);
       if (pollingRef.current) {
         clearInterval(pollingRef.current);
@@ -553,65 +581,161 @@ export function RecibosVerdesView({
     }
 
     setExtraindoLote(true);
+    let pollingInFlight = false;
+
     const poll = async () => {
-      let algumTerminou = false;
-      const nifsConcluidos: string[] = [];
-      const updates: Record<string, JobProgressRV> = {};
-
-      await Promise.all(
-        jobsAtivos.map(async (job) => {
-          try {
-            const res = await fetch(`http://127.0.0.1:8015/api/extracao/status/${job.jobId}`);
-            if (res.ok) {
-              const st = await res.json();
-              const novoStatus = st.status === 'concluido' ? 'concluido' : st.status === 'erro' ? 'erro' : st.status === 'cancelado' ? 'cancelado' : 'em_progresso';
-              if (novoStatus !== 'em_progresso') {
-                algumTerminou = true;
-              }
-              if (novoStatus === 'concluido' && job.nif && !syncedJobIdsRef.current.has(job.jobId)) {
-                syncedJobIdsRef.current.add(job.jobId);
-                nifsConcluidos.push(job.nif);
-              }
-              updates[job.nif] = {
-                jobId: job.jobId,
-                nif: job.nif,
-                status: novoStatus,
-                percentagem: st.percentagem || 0,
-                mensagem: st.mensagem || '',
-                docsAtuais: st.docs_atuais || 0,
-                totalEsperado: st.total_esperado || 0,
-              };
-            }
-          } catch {}
-        })
-      );
-
-      if (Object.keys(updates).length > 0) {
-        setJobsPorNif(prev => ({ ...prev, ...updates }));
+      if (pollingInFlight) return;
+      const entriesAtivas = Object.entries(activeJobsMapRef.current);
+      if (entriesAtivas.length === 0) {
+        if (pendingQueueRef.current.length > 0 && !abortBatchRef.current) {
+          void despacharRef.current();
+        }
+        return;
       }
-      if (algumTerminou) {
-        if (nifsConcluidos.length > 0) {
+
+      pollingInFlight = true;
+      try {
+        const jobIds = entriesAtivas.map(([, jid]) => jid);
+        const jidToNif = new Map<string, string>(entriesAtivas.map(([nif, jid]) => [jid, nif]));
+        let statusMap: Record<string, any> | null = null;
+        let missingIds: string[] = [];
+
+        try {
+          const resLote = await fetch('http://127.0.0.1:8015/api/extracao/status-lote', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ job_ids: jobIds }),
+            signal: AbortSignal.timeout(10000),
+          });
+          if (resLote.ok) {
+            const dLote = await resLote.json();
+            statusMap = dLote?.jobs || {};
+            missingIds = Array.isArray(dLote?.missing) ? dLote.missing : [];
+          }
+        } catch {
+          statusMap = null;
+        }
+
+        // Fallback individual caso status-lote falhe transitoriamente
+        if (!statusMap) {
+          statusMap = {};
           await Promise.all(
-            nifsConcluidos.map(async (n) => {
-              await sincronizarSqlitesParaPastaLocal(n, false);
-              if (obterAlimentarXmlLegadoAtivo()) {
-                await sincronizarXmlLegadoParaPastaAntiga(n, false);
+            entriesAtivas.map(async ([nif, jid]) => {
+              try {
+                const res = await fetch(`http://127.0.0.1:8015/api/extracao/status/${jid}?leve=true`, {
+                  signal: AbortSignal.timeout(8000),
+                });
+                if (res.ok) {
+                  statusMap![jid] = await res.json();
+                } else if (res.status === 404) {
+                  missingIds.push(jid);
+                }
+              } catch {
+                // ignora falha pontual de polling
               }
-              if (baixarPdfs) {
-                await sincronizarPdfsRecibosParaPastaLocal(n, false);
-              }
+              void nif;
             })
           );
         }
-        carregarMatriz();
-        if (vista === 'documentos') carregarDocumentos();
+
+        let algumTerminou = false;
+        const nifsConcluidos: string[] = [];
+        const updates: Record<string, JobProgressRV> = {};
+
+        for (const jid of missingIds) {
+          const nifMiss = jidToNif.get(jid);
+          if (nifMiss) {
+            delete activeJobsMapRef.current[nifMiss];
+            updates[nifMiss] = {
+              jobId: jid,
+              nif: nifMiss,
+              status: 'erro',
+              percentagem: 0,
+              mensagem: 'Tarefa expirada ou interrompida no servidor.',
+              docsAtuais: 0,
+              totalEsperado: 0,
+              badgeLabel: 'Expirado',
+            };
+            algumTerminou = true;
+          }
+        }
+
+        for (const [jid, st] of Object.entries(statusMap)) {
+          const nifJob = jidToNif.get(jid) || String(st?.nif || '').trim();
+          if (!nifJob) continue;
+          const novoStatus: JobProgressRV['status'] =
+            st.status === 'concluido'
+              ? 'concluido'
+              : st.status === 'erro'
+                ? 'erro'
+                : st.status === 'cancelado' || st.status === 'interrompido'
+                  ? 'cancelado'
+                  : 'em_progresso';
+
+          if (novoStatus !== 'em_progresso') {
+            algumTerminou = true;
+            delete activeJobsMapRef.current[nifJob];
+          }
+          if (novoStatus === 'concluido' && !syncedJobIdsRef.current.has(jid)) {
+            syncedJobIdsRef.current.add(jid);
+            nifsConcluidos.push(nifJob);
+          }
+          updates[nifJob] = {
+            jobId: jid,
+            nif: nifJob,
+            status: novoStatus,
+            percentagem: novoStatus === 'concluido' ? 100 : Number(st.percentagem || 0),
+            mensagem: String(st.mensagem || ''),
+            docsAtuais: Number(st.docs_atuais || 0),
+            totalEsperado: Number(st.total_esperado || 0),
+            tipoErro: st.tipo_erro,
+            badgeLabel: st.badge_label,
+            erro: st.erro,
+          };
+        }
+
+        if (Object.keys(updates).length > 0) {
+          setJobsPorNif(prev => ({ ...prev, ...updates }));
+        }
+
+        if (algumTerminou) {
+          if (nifsConcluidos.length > 0) {
+            await Promise.all(
+              nifsConcluidos.map(async (n) => {
+                await sincronizarSqlitesParaPastaLocal(n, false);
+                if (obterAlimentarXmlLegadoAtivo()) {
+                  await sincronizarXmlLegadoParaPastaAntiga(n, false);
+                }
+                if (baixarPdfs) {
+                  await sincronizarPdfsRecibosParaPastaLocal(n, false);
+                }
+              })
+            );
+          }
+          void carregarMatriz(true);
+          if (vista === 'documentos') void carregarDocumentos();
+          if (pendingQueueRef.current.length > 0 && !abortBatchRef.current) {
+            void despacharRef.current();
+          }
+        }
+      } finally {
+        pollingInFlight = false;
       }
     };
 
-    const timer = window.setInterval(poll, 1500);
+    const initialTimer = window.setTimeout(() => {
+      void poll();
+    }, 350);
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 1200);
     pollingRef.current = timer;
-    return () => clearInterval(timer);
-  }, [jobsPorNif, carregarMatriz, carregarDocumentos, vista, baixarPdfs]);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(timer);
+      pollingRef.current = null;
+    };
+  }, [hasBatchOrActive, carregarMatriz, carregarDocumentos, vista, baixarPdfs]);
 
   // 5. Funções Auxiliares de Caminho e Explorador do Windows
   const abrirNoExplorador = async (caminho: string) => {
@@ -651,24 +775,96 @@ export function RecibosVerdesView({
     } catch {}
   };
 
-  // 6. Disparo de Extração (Individual ou Lote)
-  const iniciarExtracaoEntidade = async (ent: Entidade, skipFsCheck = false) => {
+  // 6. Disparo de Extração (Individual ou Fila Controlada em Lotes de 4)
+  const iniciarExtracaoEntidade = async (ent: Entidade, skipFsCheck = false): Promise<boolean> => {
     if (!incluirRv && !incluirRendas) {
-      alert('Selecione pelo menos um tipo de documento (Recibos Verdes ou Recibos de Renda).');
-      return;
+      if (!skipFsCheck) {
+        alert('Selecione pelo menos um tipo de documento (Recibos Verdes ou Recibos de Renda).');
+      }
+      return false;
     }
-    if (!skipFsCheck && typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      await garantirAcessoPastaLocalNoClique();
+
+    const nif = (ent.nif || '').trim();
+    if (!nif) return false;
+
+    if (pendingQueueRef.current.some(item => item.nif === nif)) {
+      pendingQueueRef.current = pendingQueueRef.current.filter(item => item.nif !== nif);
+      setPendingNifs(prev => {
+        if (!prev.has(nif)) return prev;
+        const next = new Set(prev);
+        next.delete(nif);
+        return next;
+      });
     }
-    if (ent.nif) {
-      await hidratarSqliteNifSobDemanda(ent.nif);
+
+    if (!skipFsCheck) {
+      setBatchNifs(prev => {
+        if (prev.has(nif)) return prev;
+        const next = new Set(prev);
+        next.add(nif);
+        return next;
+      });
+      if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+        await garantirAcessoPastaLocalNoClique();
+      }
     }
+
+    if (senhasInvalidas[nif]) {
+      setJobsPorNif(prev => ({
+        ...prev,
+        [nif]: {
+          jobId: `blocked_pwd_${nif}`,
+          nif,
+          status: 'erro',
+          percentagem: 0,
+          mensagem: `Senha recusada pela AT (${senhasInvalidas[nif]})`,
+          docsAtuais: 0,
+          totalEsperado: 0,
+          tipoErro: 'senha_invalida',
+          badgeLabel: 'Senha Inválida',
+        },
+      }));
+      return false;
+    }
+
+    if (entidades2fa[nif]?.estado === 'bloqueado_2fa') {
+      setJobsPorNif(prev => ({
+        ...prev,
+        [nif]: {
+          jobId: `blocked_2fa_${nif}`,
+          nif,
+          status: 'erro',
+          percentagem: 0,
+          mensagem: '2FA Bloqueado (proteção automática ativa)',
+          docsAtuais: 0,
+          totalEsperado: 0,
+          tipoErro: 'bloqueado_2fa',
+          badgeLabel: '2FA Bloqueado',
+        },
+      }));
+      return false;
+    }
+
+    setJobsPorNif(prev => ({
+      ...prev,
+      [nif]: {
+        jobId: `starting_${nif}`,
+        nif,
+        status: 'em_progresso',
+        percentagem: 5,
+        mensagem: 'A preparar sessão local e iniciar...',
+        docsAtuais: 0,
+        totalEsperado: 0,
+      },
+    }));
+
     try {
+      await hidratarSqliteNifSobDemanda(nif);
       const res = await fetch('http://127.0.0.1:8015/api/recibos-verdes/iniciar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          nif: ent.nif,
+          nif,
           nome_entidade: ent.nomecli,
           ano,
           tipo: tipoFluxo,
@@ -680,24 +876,93 @@ export function RecibosVerdesView({
           reimportar_tudo: reimportarTudo,
           gerar_xml_legado: gerarXmlLegado,
         }),
+        signal: AbortSignal.timeout(25000),
       });
       if (res.ok) {
         const data = await res.json();
+        activeJobsMapRef.current[nif] = data.job_id;
         setJobsPorNif(prev => ({
           ...prev,
-          [ent.nif]: {
+          [nif]: {
             jobId: data.job_id,
-            nif: ent.nif,
+            nif,
             status: 'em_progresso',
             percentagem: 5,
-            mensagem: 'Iniciado...',
+            mensagem: 'A iniciar extração...',
             docsAtuais: 0,
             totalEsperado: 0,
           },
         }));
+        return true;
       }
-    } catch {}
+      const errData = await res.json().catch(() => ({}));
+      const msgErro = errData?.detail?.mensagem || errData?.detail || 'Falha ao iniciar tarefa.';
+      setJobsPorNif(prev => ({
+        ...prev,
+        [nif]: {
+          jobId: `err_${nif}`,
+          nif,
+          status: 'erro',
+          percentagem: 0,
+          mensagem: String(msgErro),
+          docsAtuais: 0,
+          totalEsperado: 0,
+          badgeLabel: 'Erro AT',
+          erro: String(msgErro),
+        },
+      }));
+      return false;
+    } catch (err: any) {
+      const netMsg = err?.message || 'Falha de ligação ao servidor';
+      setJobsPorNif(prev => ({
+        ...prev,
+        [nif]: {
+          jobId: `net_${nif}`,
+          nif,
+          status: 'erro',
+          percentagem: 0,
+          mensagem: netMsg,
+          docsAtuais: 0,
+          totalEsperado: 0,
+          badgeLabel: 'Erro Rede',
+          erro: netMsg,
+        },
+      }));
+      return false;
+    }
   };
+
+  const despacharProximosDoLote = async () => {
+    if (abortBatchRef.current || pendingQueueRef.current.length === 0) return;
+    const emCurso = Object.keys(activeJobsMapRef.current).length + dispatchInFlightRef.current;
+    const vagas = Math.max(0, MAX_CONCURRENT_RV - emCurso);
+    if (vagas <= 0) return;
+
+    const lote = pendingQueueRef.current.splice(0, vagas);
+    if (lote.length === 0) return;
+
+    const loteNifs = new Set(lote.map(e => e.nif));
+    setPendingNifs(prev => {
+      const next = new Set(prev);
+      for (const n of loteNifs) next.delete(n);
+      return next;
+    });
+
+    dispatchInFlightRef.current += lote.length;
+    let houveFalha = false;
+    try {
+      const resultados = await Promise.all(lote.map(ent => iniciarExtracaoEntidade(ent, true)));
+      houveFalha = resultados.some(ok => !ok);
+    } finally {
+      dispatchInFlightRef.current = Math.max(0, dispatchInFlightRef.current - lote.length);
+    }
+    if (houveFalha && pendingQueueRef.current.length > 0 && !abortBatchRef.current) {
+      void despacharRef.current();
+    }
+  };
+
+  const despacharRef = useRef(despacharProximosDoLote);
+  despacharRef.current = despacharProximosDoLote;
 
   const handleAcao2fa = async (nif: string, acao: 'autorizar_sms' | 'bloquear' | 'limpar') => {
     if (!nif) return;
@@ -723,31 +988,112 @@ export function RecibosVerdesView({
   };
 
   const iniciarExtracaoSelecionadas = async () => {
-    const listaAlvo = entidades.filter(
-      e => selecionadas.has(e.nif) && entidades2fa[e.nif]?.estado !== 'bloqueado_2fa'
-    );
+    if (!incluirRv && !incluirRendas) {
+      alert('Selecione pelo menos um tipo de documento (Recibos Verdes ou Recibos de Renda).');
+      return;
+    }
+    const listaAlvo = linhasMatriz.filter(e => selecionadas.has(e.nif));
     if (listaAlvo.length === 0) return;
     if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
       await garantirAcessoPastaLocalNoClique();
     }
-    for (const ent of listaAlvo) {
-      await iniciarExtracaoEntidade(ent, true);
-    }
+
+    abortBatchRef.current = false;
+    const alvoNifs = new Set(listaAlvo.map(e => e.nif));
+    pendingQueueRef.current = [...listaAlvo];
+    setJobsPorNif(prev => {
+      const next: Record<string, JobProgressRV> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (v.status === 'em_progresso' && !alvoNifs.has(k)) {
+          next[k] = v;
+        }
+      }
+      return next;
+    });
+    setBatchNifs(alvoNifs);
+    setPendingNifs(new Set(alvoNifs));
+    tableScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    void despacharProximosDoLote();
   };
 
   const pararTodasExtracoes = async () => {
+    abortBatchRef.current = true;
+    const nifsNaFila = new Set(pendingQueueRef.current.map(e => e.nif));
+    pendingQueueRef.current = [];
+    setPendingNifs(new Set());
+    activeJobsMapRef.current = {};
     try {
       await fetch('http://127.0.0.1:8015/api/extracao/parar-tudo', { method: 'POST' });
-      setJobsPorNif(prev => {
-        const next = { ...prev };
-        for (const k of Object.keys(next)) {
-          if (next[k].status === 'em_progresso') {
-            next[k] = { ...next[k], status: 'cancelado', mensagem: 'Cancelado' };
-          }
-        }
-        return next;
-      });
     } catch {}
+    setJobsPorNif(prev => {
+      const next = { ...prev };
+      for (const k of Object.keys(next)) {
+        if (next[k].status === 'em_progresso') {
+          next[k] = { ...next[k], status: 'cancelado', mensagem: 'Interrompido pelo utilizador' };
+        }
+      }
+      for (const nf of nifsNaFila) {
+        if (!next[nf]) {
+          next[nf] = {
+            jobId: `cancelled_${nf}`,
+            nif: nf,
+            status: 'cancelado',
+            percentagem: 0,
+            mensagem: 'Removido da fila',
+            docsAtuais: 0,
+            totalEsperado: 0,
+          };
+        }
+      }
+      return next;
+    });
+  };
+
+  const handlePararJobIndividual = async (nif: string, jobId: string) => {
+    delete activeJobsMapRef.current[nif];
+    try {
+      if (jobId && !jobId.startsWith('starting_')) {
+        await fetch(`http://127.0.0.1:8015/api/extracao/parar/${jobId}`, { method: 'POST' });
+      }
+    } catch {}
+    setJobsPorNif(prev => ({
+      ...prev,
+      [nif]: {
+        ...(prev[nif] || { jobId, nif, percentagem: 0, docsAtuais: 0, totalEsperado: 0 }),
+        status: 'cancelado',
+        mensagem: 'Cancelado pelo utilizador',
+      },
+    }));
+    if (pendingQueueRef.current.length > 0 && !abortBatchRef.current) {
+      void despacharProximosDoLote();
+    }
+  };
+
+  const handleRemoverDaFila = (nif: string) => {
+    pendingQueueRef.current = pendingQueueRef.current.filter(item => item.nif !== nif);
+    setPendingNifs(prev => {
+      const next = new Set(prev);
+      next.delete(nif);
+      return next;
+    });
+    setBatchNifs(prev => {
+      const next = new Set(prev);
+      next.delete(nif);
+      return next;
+    });
+  };
+
+  const limparEstadosLote = () => {
+    setBatchNifs(new Set());
+    setJobsPorNif(prev => {
+      const next: Record<string, JobProgressRV> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (v.status === 'em_progresso') {
+          next[k] = v;
+        }
+      }
+      return next;
+    });
   };
 
   const abrirPortalBrowser = async (nif: string, nomeEmpresa?: string) => {
@@ -876,7 +1222,45 @@ export function RecibosVerdesView({
       return true;
     });
 
+    const queueOrderMap = new Map<string, number>();
+    pendingQueueRef.current.forEach((item, idx) => queueOrderMap.set(item.nif, idx));
+    const temExecucaoOuLote =
+      pendingNifs.size > 0 ||
+      batchNifs.size > 0 ||
+      Object.values(jobsPorNif).some(j => j.status === 'em_progresso');
+
+    const getVisualRank = (nif: string): number => {
+      const j = jobsPorNif[nif];
+      if (j?.status === 'em_progresso') return 0;
+      if (pendingNifs.has(nif)) return 1;
+      if (batchNifs.has(nif) && j) return 2;
+      return 3;
+    };
+
+    const getEstadoPriority = (nif: string): number => {
+      const j = jobsPorNif[nif];
+      if (j?.status === 'em_progresso') return 0;
+      if (pendingNifs.has(nif)) return 1;
+      if (entidades2fa[nif]?.estado === 'bloqueado_2fa') return 2;
+      if (senhasInvalidas[nif]) return 3;
+      if (j?.status === 'erro') return 4;
+      if (j?.status === 'cancelado') return 5;
+      if (j?.status === 'concluido') return 6;
+      const emp = matrizEmpresas[nif];
+      const execTs = ultimasExecucoesRv[nif]?.ultima_execucao || emp?.ultima_execucao || emp?.ultima_atualizacao;
+      return execTs || (emp?.total_docs_ano || 0) > 0 ? 7 : 8;
+    };
+
     lista.sort((a, b) => {
+      if (temExecucaoOuLote) {
+        const ra = getVisualRank(a.nif);
+        const rb = getVisualRank(b.nif);
+        if (ra !== rb) return ra - rb;
+        if (ra === 1) {
+          return (queueOrderMap.get(a.nif) ?? 999999) - (queueOrderMap.get(b.nif) ?? 999999);
+        }
+      }
+
       const da = matrizEmpresas[a.nif];
       const db = matrizEmpresas[b.nif];
       const mult = sortDirMatriz === 'asc' ? 1 : -1;
@@ -884,6 +1268,12 @@ export function RecibosVerdesView({
       if (sortColMatriz === 'nif') return a.nif.localeCompare(b.nif) * mult;
       if (sortColMatriz === 'nomecli') return (a.nomecli || '').localeCompare(b.nomecli || '') * mult;
       if (sortColMatriz === 'cod') return (a.cod || '').localeCompare(b.cod || '') * mult;
+      if (sortColMatriz === 'estado') {
+        const pa = getEstadoPriority(a.nif);
+        const pb = getEstadoPriority(b.nif);
+        if (pa !== pb) return (pa - pb) * mult;
+        return (a.nomecli || '').localeCompare(b.nomecli || '') * mult;
+      }
       if (sortColMatriz === 'total_rv_ano') return ((da?.total_rv_ano || 0) - (db?.total_rv_ano || 0)) * mult;
       if (sortColMatriz === 'total_rendas_ano') return ((da?.total_rendas_ano || 0) - (db?.total_rendas_ano || 0)) * mult;
       if (sortColMatriz === 'total_baixados_ano') return ((da?.total_baixados_ano || 0) - (db?.total_baixados_ano || 0)) * mult;
@@ -905,7 +1295,26 @@ export function RecibosVerdesView({
     });
 
     return lista;
-  }, [entidades, matrizEmpresas, ultimasExecucoesRv, nifMatrizFiltro, pesquisaMatriz, entidades2fa, senhasInvalidas, jobsPorNif, sortColMatriz, sortDirMatriz, resolverNomeEntidade]);
+  }, [entidades, matrizEmpresas, ultimasExecucoesRv, nifMatrizFiltro, pesquisaMatriz, entidades2fa, senhasInvalidas, jobsPorNif, pendingNifs, batchNifs, sortColMatriz, sortDirMatriz, resolverNomeEntidade]);
+
+  const resumoLote = useMemo(() => {
+    const ativos = Object.values(jobsPorNif).filter(j => j.status === 'em_progresso').length;
+    const naFila = pendingNifs.size;
+    let concluidas = 0;
+    let erros = 0;
+    let canceladas = 0;
+    for (const nif of batchNifs) {
+      if (pendingNifs.has(nif)) continue;
+      const st = jobsPorNif[nif]?.status;
+      if (st === 'concluido') concluidas++;
+      else if (st === 'erro') erros++;
+      else if (st === 'cancelado') canceladas++;
+    }
+    const total = Math.max(batchNifs.size, ativos + naFila + concluidas + erros + canceladas);
+    const terminadas = concluidas + erros + canceladas;
+    const pctGlobal = total > 0 ? Math.min(100, Math.round((terminadas / total) * 100)) : 0;
+    return { total, ativos, naFila, concluidas, erros, canceladas, terminadas, pctGlobal };
+  }, [batchNifs, jobsPorNif, pendingNifs]);
 
   // Totais Globais da Matriz
   const totaisGlobaisMatriz = useMemo(() => {
@@ -1692,9 +2101,58 @@ export function RecibosVerdesView({
               </div>
             </div>
 
+            {(extraindoLote || resumoLote.total > 0) && (
+              <div className="bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
+                  <div className="flex items-center space-x-1.5 font-bold text-foreground">
+                    {extraindoLote ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0284c7] dark:text-sky-400 shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    )}
+                    <span>{extraindoLote ? 'Extração em curso (máx. 4 simultâneas)' : 'Lote concluído'}</span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800 text-[#0284c7] dark:text-sky-300 font-semibold tabular-nums">
+                    A importar: {resumoLote.ativos}/{MAX_CONCURRENT_RV}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-slate-700 dark:text-slate-200 font-semibold tabular-nums">
+                    Na fila: {resumoLote.naFila}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-semibold tabular-nums">
+                    Concluídas: {resumoLote.concluidas}/{resumoLote.total}
+                  </span>
+                  {resumoLote.erros > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-[#240e14] border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-semibold tabular-nums">
+                      Erros: {resumoLote.erros}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3 flex-1 min-w-[200px] max-w-md justify-end">
+                  <div className="flex-1 bg-slate-200 dark:bg-slate-700/60 h-2 rounded-full overflow-hidden p-0.5 border border-slate-300/50 dark:border-slate-600/50">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#0284c7] via-sky-400 to-emerald-400 transition-all duration-300"
+                      style={{ width: `${Math.max(resumoLote.pctGlobal, resumoLote.ativos > 0 ? 4 : 0)}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-mono font-bold text-foreground tabular-nums w-9 text-right">
+                    {resumoLote.pctGlobal}%
+                  </span>
+                  {!extraindoLote && (
+                    <button
+                      type="button"
+                      onClick={limparEstadosLote}
+                      className="px-2 py-1 rounded bg-slate-100 dark:bg-[#132233] hover:bg-slate-200 dark:hover:bg-[#1c314a] border border-slate-300 dark:border-[#222f3e] text-[10.5px] font-mono font-semibold text-foreground cursor-pointer shrink-0"
+                    >
+                      Limpar estados
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
           {/* Grelha Matriz 12 Meses */}
           <div className="flex-1 min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col">
-            <div className="flex-1 min-h-0 overflow-auto">
+            <div ref={tableScrollRef} className="flex-1 min-h-0 overflow-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 bg-slate-100 dark:bg-[#132233] border-b border-[#d7e0ea] dark:border-[#222f3e] z-20">
                   <tr className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
@@ -1744,6 +2202,13 @@ export function RecibosVerdesView({
                       Base (€) {renderSortIconMatriz('total_base_ano')}
                     </th>
                     <th
+                      onClick={() => handleSortMatriz('estado')}
+                      title="Ordenar pelo Estado atual de extração"
+                      className="py-2 px-2 text-right cursor-pointer hover:text-[#0284c7] whitespace-nowrap min-w-[200px]"
+                    >
+                      Estado {renderSortIconMatriz('estado')}
+                    </th>
+                    <th
                       onClick={() => handleSortMatriz('ultima_execucao')}
                       title="Ordenar pela Data/Hora da Última Execução"
                       className="py-2 px-2 text-center cursor-pointer hover:text-[#0284c7] whitespace-nowrap"
@@ -1757,6 +2222,8 @@ export function RecibosVerdesView({
                   {linhasMatriz.map(ent => {
                     const dados = matrizEmpresas[ent.nif];
                     const job = jobsPorNif[ent.nif];
+                    const naFila = pendingNifs.has(ent.nif);
+                    const emProgresso = job?.status === 'em_progresso';
                     const senhaInvalida = Boolean(senhasInvalidas[ent.nif]);
                     const isSelected = selecionadas.has(ent.nif);
 
@@ -1764,9 +2231,11 @@ export function RecibosVerdesView({
                       <tr
                         key={ent.nif}
                         className={`transition-colors ${
-                          isSelected
-                            ? 'bg-sky-50 dark:bg-[#112438]'
-                            : 'hover:bg-slate-50 dark:hover:bg-[#111d2b]'
+                          emProgresso
+                            ? 'bg-sky-50 dark:bg-[#0d243b]'
+                            : isSelected
+                              ? 'bg-sky-50 dark:bg-[#112438]'
+                              : 'hover:bg-slate-50 dark:hover:bg-[#111d2b]'
                         }`}
                       >
                         <td className="py-1.5 px-2.5 text-center">
@@ -1831,22 +2300,6 @@ export function RecibosVerdesView({
                               </button>
                             </div>
                           )}
-                          {job && (
-                            <div className="mt-1 flex items-start gap-1.5 text-[10px] leading-snug">
-                              {job.status === 'em_progresso' && <Loader2 className="w-3 h-3 mt-0.5 shrink-0 animate-spin text-[#0284c7]" />}
-                              <span
-                                className={`whitespace-normal break-words ${
-                                  job.status === 'erro'
-                                    ? 'text-rose-600 dark:text-rose-400 font-bold'
-                                    : job.status === 'concluido'
-                                    ? 'text-emerald-700 dark:text-emerald-400 font-bold'
-                                    : 'text-[#0284c7] dark:text-sky-400'
-                                }`}
-                              >
-                                {job.mensagem}
-                              </span>
-                            </div>
-                          )}
                         </td>
 
                         {/* 12 Meses */}
@@ -1903,6 +2356,106 @@ export function RecibosVerdesView({
                         </td>
                         <td className="py-1.5 px-2.5 text-right font-bold text-foreground tabular-nums whitespace-nowrap">
                           {dados?.total_base_ano ? `${formatarMoeda(dados.total_base_ano)} €` : '—'}
+                        </td>
+                        <td className="py-1.5 px-2 text-right min-w-[200px] lg:min-w-[240px] w-56 lg:w-64">
+                          {emProgresso && job ? (
+                            <div className="flex flex-col space-y-1 w-full max-w-[250px] ml-auto text-left">
+                              <div className="flex items-start justify-between text-[10px] font-mono leading-tight gap-1">
+                                <div className="flex items-start space-x-1.5 min-w-0 font-semibold flex-1">
+                                  <Loader2 className="w-3 h-3 animate-spin shrink-0 text-[#0284c7] dark:text-sky-400 mt-0.5" />
+                                  <span
+                                    className="whitespace-normal break-words text-[10px] text-foreground dark:text-slate-200 leading-tight"
+                                    title={`${job.mensagem || 'A processar...'} (${job.percentagem ?? 0}%)`}
+                                  >
+                                    {job.mensagem || 'A processar...'}
+                                  </span>
+                                </div>
+                                <div className="flex items-center space-x-1 shrink-0 pt-0.5">
+                                  <span className="text-[9.5px] font-mono tabular-nums text-[#0284c7] dark:text-sky-400 font-bold">
+                                    {job.percentagem ?? 0}%
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePararJobIndividual(ent.nif, job.jobId)}
+                                    className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-[#240e14] hover:bg-rose-100 dark:hover:bg-[#35131c] text-rose-600 dark:text-rose-400 border border-rose-300 dark:border-rose-800 text-[9px] font-bold uppercase flex items-center space-x-0.5 cursor-pointer shrink-0"
+                                    title="Parar extração desta empresa"
+                                  >
+                                    <Square className="w-2 h-2 fill-current" />
+                                    <span>Parar</span>
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="w-full bg-slate-200 dark:bg-slate-700/60 h-2 rounded-full overflow-hidden p-0.5 border border-slate-300/40 dark:border-slate-600/40 shadow-inner">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-[#0284c7] via-sky-400 to-sky-300 transition-all duration-300 shadow-xs"
+                                  style={{ width: `${Math.min(100, Math.max(job.percentagem ?? 0, 4))}%` }}
+                                />
+                              </div>
+                            </div>
+                          ) : naFila ? (
+                            <div className="flex items-center justify-end space-x-1.5">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[9.5px] font-mono border bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-800 font-semibold">
+                                <Clock className="w-2.5 h-2.5 mr-1 shrink-0" />
+                                <span>Na fila</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoverDaFila(ent.nif)}
+                                className="p-0.5 rounded bg-slate-100 dark:bg-[#132233] hover:bg-rose-50 dark:hover:bg-[#240e14] text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-300 dark:border-[#222f3e] cursor-pointer shrink-0"
+                                title="Remover esta empresa da fila"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </div>
+                          ) : job?.status === 'concluido' ? (
+                            <span
+                              title={job.mensagem || 'Concluído'}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 dark:bg-[#091e1a] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700"
+                            >
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                              <span>Sincronizado</span>
+                            </span>
+                          ) : job?.status === 'erro' ? (
+                            <span
+                              title={job.erro || job.mensagem || 'Erro na extração'}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 dark:bg-[#240e14] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 cursor-help"
+                            >
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              <span>{job.badgeLabel || 'Erro'}</span>
+                            </span>
+                          ) : job?.status === 'cancelado' ? (
+                            <span
+                              title={job.mensagem || 'Interrompido'}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-[#132233] text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-[#222f3e]"
+                            >
+                              <span>Interrompido</span>
+                            </span>
+                          ) : entidades2fa[ent.nif]?.estado === 'bloqueado_2fa' ? (
+                            <span
+                              title={entidades2fa[ent.nif]?.detalhe || '2FA Bloqueado'}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 dark:bg-[#231a08] text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                            >
+                              <Lock className="w-2.5 h-2.5 shrink-0" />
+                              <span>2FA Bloqueado</span>
+                            </span>
+                          ) : senhaInvalida ? (
+                            <span
+                              title={`Senha recusada pela AT (${senhasInvalidas[ent.nif]})`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 dark:bg-[#240e14] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800"
+                            >
+                              <KeyRound className="w-2.5 h-2.5 shrink-0" />
+                              <span>Senha Inválida</span>
+                            </span>
+                          ) : ultimasExecucoesRv[ent.nif]?.ultima_execucao || dados?.ultima_execucao || (dados?.total_docs_ano || 0) > 0 ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-50 dark:bg-[#091e1a] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                              <span>Sincronizado</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono bg-slate-100 dark:bg-[#132233] text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-[#222f3e]">
+                              Pendente
+                            </span>
+                          )}
                         </td>
                         {(() => {
                           const execInfo = ultimasExecucoesRv[ent.nif];

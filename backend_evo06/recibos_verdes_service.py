@@ -44,7 +44,7 @@ except Exception as _e_rv:
     SCRAPER_RV_DISPONIVEL = False
 
 _RV_DB_LOCK = threading.Lock()
-_BROWSER_SEMAPHORE = threading.Semaphore(2 if sys.platform != "win32" else 4)
+_BROWSER_SEMAPHORE = threading.Semaphore(4)
 
 
 def obter_pasta_bdsrv() -> Path:
@@ -1182,6 +1182,10 @@ def executar_job_recibos_verdes(
     except Exception:
         ws_client_id = "default"
 
+    if job_id in jobs_dict:
+        jobs_dict[job_id]["mensagem"] = "A aguardar vaga no motor..."
+        jobs_dict[job_id]["percentagem"] = max(int(jobs_dict[job_id].get("percentagem") or 0), 5)
+
     concurrency_manager.acquire(volume=10, cancel_fn=_is_cancelled, client_id=ws_client_id)
     _BROWSER_SEMAPHORE.acquire()
     try:
@@ -1231,15 +1235,33 @@ def executar_job_recibos_verdes(
         if job_id in jobs_dict:
             jobs_dict[job_id]["status"] = "em_progresso"
             jobs_dict[job_id]["mensagem"] = f"A autenticar no Portal da AT ({login_user})..."
-            jobs_dict[job_id]["percentagem"] = 10
+            jobs_dict[job_id]["percentagem"] = max(int(jobs_dict[job_id].get("percentagem") or 0), 15)
 
         def _on_progress(msg: str, atual: int = 0, total: int = 0):
-            if job_id in jobs_dict:
-                jobs_dict[job_id]["mensagem"] = msg
-                if total > 0:
-                    jobs_dict[job_id]["docs_atuais"] = atual
-                    jobs_dict[job_id]["total_esperado"] = total
-                    jobs_dict[job_id]["percentagem"] = min(95, max(15, int((atual / max(1, total)) * 85) + 10))
+            if job_id not in jobs_dict:
+                return
+            job_ref = jobs_dict[job_id]
+            job_ref["mensagem"] = msg
+            if total > 0:
+                job_ref["docs_atuais"] = atual
+                job_ref["total_esperado"] = total
+            prev_pct = int(job_ref.get("percentagem") or 15)
+            msg_low = str(msg or "").lower()
+            if "consultar recibos verdes" in msg_low:
+                calc_pct = 30
+            elif "extrair detalhes" in msg_low and "renda" not in msg_low:
+                calc_pct = 35 + int((atual / max(1, total)) * 25) if total > 0 else 42
+            elif "consultar recibos de renda" in msg_low:
+                calc_pct = 65
+            elif "detalhar" in msg_low and "renda" in msg_low:
+                calc_pct = 72
+            elif "pdf" in msg_low or "descarregar" in msg_low:
+                calc_pct = 78 + int((atual / max(1, total)) * 14) if total > 0 else 80
+            elif total > 0:
+                calc_pct = min(92, max(20, int((atual / max(1, total)) * 75) + 15))
+            else:
+                calc_pct = prev_pct
+            job_ref["percentagem"] = min(95, max(prev_pct, calc_pct))
 
         cache_sqlite = {} if reimportar_tudo else carregar_cache_rv_de_sqlite(nif_clean, int(ano), tipo_code)
 
@@ -1266,6 +1288,13 @@ def executar_job_recibos_verdes(
             permitir_2fa_sms=permitir_2fa_sms,
             sms_bridge_consumer=sms_consumer,
         )
+
+        if _is_cancelled():
+            return
+
+        if job_id in jobs_dict:
+            jobs_dict[job_id]["mensagem"] = "A gravar registos..."
+            jobs_dict[job_id]["percentagem"] = max(int(jobs_dict[job_id].get("percentagem") or 0), 95)
 
         # 1. Persistir SEMPRE na base SQLite moderna particionada (BdsefaturaV4/{NIF}/recibos_verdes_{NIF}.db)
         lote.nif_titular = nif_clean
@@ -1308,6 +1337,9 @@ def executar_job_recibos_verdes(
             1 for d in lote.documentos
             if str(d.baixado or "").lower() == "sim" and _determinar_ano_mes_efetivo(d, 0)[0] == int(ano)
         )
+
+        if _is_cancelled():
+            return
 
         if job_id in jobs_dict:
             jobs_dict[job_id]["status"] = "concluido"
