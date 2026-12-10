@@ -20,6 +20,8 @@ import type { CentroDadosItem } from './types/auth';
 import { aguardarSondaMotorLocal } from './lib/apiBridge';
 import {
   guardarLocalFsCentroConfig,
+  hidratarSessaoIsoladaLocal,
+  obterEstadoConectorLocalEvogex,
   obterLocalFsCentroConfig,
   obterLocalFsTodosCentrosMap,
   obterWorkspaceIdIsolado,
@@ -31,6 +33,7 @@ import {
   clearSharedSandboxMeta,
   getEvoSubdomainUrl,
   readSharedCentroMeta,
+  readSharedDbRevision,
   readSharedSandboxMeta,
   type SharedSandboxMeta,
 } from './lib/evoCrossAppBridge';
@@ -355,30 +358,20 @@ function AppContent() {
 
         await aguardarSondaMotorLocal();
 
-        const [entSettled, bridgeSettled] = await Promise.allSettled([
-          fetch('http://127.0.0.1:8015/api/entidades', { cache: 'no-store' }),
-          fetch('http://127.0.0.1:8095/api/bridge/health', {
-            headers: { 'X-Evo-Local-Only': '1' },
-            signal: AbortSignal.timeout(900),
-          }),
+        const [entSettled, bridgeState] = await Promise.all([
+          fetch('http://127.0.0.1:8015/api/entidades', { cache: 'no-store' })
+            .then(res => ({ ok: true as const, res }))
+            .catch(() => ({ ok: false as const, res: null })),
+          obterEstadoConectorLocalEvogex(true),
         ]);
 
         let entidadesTotal = 0;
-        if (entSettled.status === 'fulfilled' && entSettled.value.ok) {
-          const entData = await entSettled.value.json().catch(() => null);
+        if (entSettled.ok && entSettled.res && entSettled.res.ok) {
+          const entData = await entSettled.res.json().catch(() => null);
           entidadesTotal = Number(entData?.total ?? entData?.entidades?.length ?? 0);
         }
 
-        let localBridgeOk = false;
-        if (bridgeSettled.status === 'fulfilled' && bridgeSettled.value.ok) {
-          const bData = await bridgeSettled.value.json().catch(() => null);
-          localBridgeOk = Boolean(
-            bData &&
-            bData.status === 'ok' &&
-            bData.signature === 'Gexcel SafeDrive Bridge' &&
-            bData.cloud_mode !== true
-          );
-        }
+        const localBridgeOk = Boolean(bridgeState?.online);
 
         if (
           !cancel &&
@@ -389,7 +382,7 @@ function AppContent() {
           try {
             const expRes = await fetch('http://127.0.0.1:8095/api/bridge/workspace/export-sqlite', {
               headers: { 'X-Evo-Local-Only': '1' },
-              signal: AbortSignal.timeout(4000),
+              signal: AbortSignal.timeout(15000),
             });
             const expData = await expRes.json().catch(() => null);
             if (expData?.ok && expData?.sqlite_b64 && Number(expData?.entidades_count || 0) > 0) {
@@ -486,6 +479,25 @@ function AppContent() {
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
+  }, [currentUser, token, gateState]);
+
+  useEffect(() => {
+    if (!currentUser || !token || gateState !== 'ready') return;
+    let lastRev = readSharedDbRevision();
+    const syncIfRevisionChanged = () => {
+      if (document.visibilityState === 'hidden') return;
+      const curRev = readSharedDbRevision();
+      if (curRev && curRev !== lastRev) {
+        lastRev = curRev;
+        void hidratarSessaoIsoladaLocal(false);
+      }
+    };
+    window.addEventListener('focus', syncIfRevisionChanged);
+    document.addEventListener('visibilitychange', syncIfRevisionChanged);
+    return () => {
+      window.removeEventListener('focus', syncIfRevisionChanged);
+      document.removeEventListener('visibilitychange', syncIfRevisionChanged);
+    };
   }, [currentUser, token, gateState]);
 
   if (loading) {

@@ -9,6 +9,7 @@ import {
   getOrCreateSharedWorkspaceId,
   readSharedCentroMeta,
   readSharedSandboxMeta,
+  readSharedSsoCookie,
   writeSharedCentroMeta,
 } from './evoCrossAppBridge';
 
@@ -57,11 +58,282 @@ const ACTIVE_ID_STORAGE_KEY = 'gexcel_local_fs_active_id_v2';
 const DEVICE_ID_STORAGE_KEY = 'gexcel_evo_device_id_v1';
 const IDB_NAME = 'gexcel_evogex_fs_db';
 const IDB_STORE = 'dir_handles';
+const LOCAL_BRIDGE_BASE = 'http://127.0.0.1:8095';
+const MIN_CONNECTOR_VERSION_EVOGEX_FS = '2.5.30';
 
 let activeEvogexHandle: any = null;
 let activeEvogexHandleId: string | null = null;
 let activeAntigaHandle: any = null;
 let activeAntigaHandleId: string | null = null;
+
+export interface ConectorLocalEvogexEstado {
+  online: boolean;
+  version: string;
+  evogexFsSupported: boolean;
+  pastaEvogex: string;
+  pbEntitiesCount: number;
+}
+
+let _cachedConnectorState: { state: ConectorLocalEvogexEstado; at: number } | null = null;
+let _connectorProbeInFlight: Promise<ConectorLocalEvogexEstado> | null = null;
+let _lastConnectorAutoUpdateAt = 0;
+
+function compareSemverStr(a: string, b: string): number {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va !== vb) return va < vb ? -1 : 1;
+  }
+  return 0;
+}
+
+export function isTeleworkSessionActive(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw =
+      sessionStorage.getItem('gexcel_evo06_auth_session') ||
+      localStorage.getItem('gexcel_evo06_auth_session');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (String(parsed?.session_context || '').toUpperCase() === 'TELEWORK') return true;
+    }
+    const shared = readSharedSsoCookie();
+    if (shared?.session_context === 'TELEWORK') return true;
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+export function derivarPastaEvogexDeHealth(health: any): string {
+  if (!health || health.cloud_mode) return '';
+  const direct = String(health.pasta_evogex || '').trim();
+  if (isWindowsPath(direct)) return direct.replace(/\\+$/, '');
+  const pbPath = String(health.pb_db_path || '').trim();
+  if (isWindowsPath(pbPath)) {
+    const cleaned = pbPath
+      .replace(/[\\/]index_core[\\/]pb_data[\\/]data\.db$/i, '')
+      .replace(/[\\/]pb_data[\\/]data\.db$/i, '')
+      .replace(/\\+$/, '');
+    if (isWindowsPath(cleaned)) return cleaned;
+  }
+  const sdRoot = String(health.safedrive_root || '').trim();
+  if (isWindowsPath(sdRoot)) {
+    const cleaned = sdRoot.replace(/[\\/]safedrive$/i, '').replace(/\\+$/, '');
+    if (isWindowsPath(cleaned)) return cleaned;
+  }
+  return '';
+}
+
+async function dispararAutoUpdateConectorSeDesatualizado(versaoAtual: string): Promise<void> {
+  if (typeof window === 'undefined' || readSharedSandboxMeta()) return;
+  const v = String(versaoAtual || '').trim();
+  if (!v || compareSemverStr(v, MIN_CONNECTOR_VERSION_EVOGEX_FS) >= 0) return;
+  if (Date.now() - _lastConnectorAutoUpdateAt < 3 * 60 * 1000) return;
+  _lastConnectorAutoUpdateAt = Date.now();
+  try {
+    await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/check-update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Evo-Local-Only': '1' },
+      body: JSON.stringify({ apply: true }),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    // Auto-update continua em segundo plano no Conector Local
+  }
+}
+
+function sincronizarPastaConectorLocalNoEstado(pastaEvogex: string, pbEntitiesCount: number): void {
+  if (!isWindowsPath(pastaEvogex)) return;
+  const cleanRoot = pastaEvogex.trim().replace(/\\+$/, '');
+  try {
+    const cur = obterLocalFsCentroConfig();
+    const curId = cur?.id || 'escritorio-principal';
+    const curPath = (cur?.pasta_evogex_display || '').trim();
+    const needsUpdate =
+      !cur ||
+      !cur.evogex_confirmado ||
+      !cur.ligado ||
+      curPath.toLowerCase() !== cleanRoot.toLowerCase() ||
+      (pbEntitiesCount > 0 && (cur.total_entidades_carregadas || 0) !== pbEntitiesCount);
+    if (!needsUpdate) return;
+    const nextCfg = normalizeLocalFsCentro(
+      {
+        ...cur,
+        id: curId,
+        nome: cur?.nome || 'Escritório Principal',
+        hostname: cur?.hostname || 'COMPUTADOR-LOCAL',
+        pasta_evogex_display: cleanRoot,
+        ligado: true,
+        evogex_confirmado: true,
+        total_entidades_carregadas: pbEntitiesCount > 0 ? pbEntitiesCount : cur?.total_entidades_carregadas,
+        updated_at: new Date().toISOString(),
+      },
+      curId
+    );
+    const map = readRawCentrosMap();
+    map[nextCfg.id] = nextCfg;
+    writeCentrosMap(map);
+    localStorage.setItem(ACTIVE_ID_STORAGE_KEY, nextCfg.id);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextCfg));
+    const sharedPrev = readSharedCentroMeta(nextCfg.id);
+    writeSharedCentroMeta({
+      id: nextCfg.id,
+      nome: nextCfg.nome,
+      pastaEvogex: nextCfg.pasta_evogex_display,
+      pastaAntiga: nextCfg.pasta_gexcel_antiga_display,
+      evogexConfirmado: true,
+      entidadesCount: Number(nextCfg.total_entidades_carregadas ?? sharedPrev?.entidadesCount ?? 0),
+      makeActive: true,
+    });
+    window.dispatchEvent(new CustomEvent('gexcel-local-fs-updated', { detail: nextCfg }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function obterEstadoConectorLocalEvogex(force = false): Promise<ConectorLocalEvogexEstado> {
+  const offline: ConectorLocalEvogexEstado = {
+    online: false,
+    version: '',
+    evogexFsSupported: false,
+    pastaEvogex: '',
+    pbEntitiesCount: 0,
+  };
+  if (typeof window === 'undefined' || readSharedSandboxMeta() || isTeleworkSessionActive()) {
+    return offline;
+  }
+  if (!force && _cachedConnectorState && Date.now() - _cachedConnectorState.at < 5000) {
+    return _cachedConnectorState.state;
+  }
+  if (_connectorProbeInFlight) {
+    return _connectorProbeInFlight;
+  }
+
+  _connectorProbeInFlight = (async (): Promise<ConectorLocalEvogexEstado> => {
+    let hData: any = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 4500);
+      try {
+        const res = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/health`, {
+          method: 'GET',
+          headers: { 'X-Evo-Local-Only': '1' },
+          signal: ctrl.signal,
+        });
+        if (res.ok) {
+          const parsed = await res.json().catch(() => null);
+          if (
+            parsed &&
+            String(parsed.signature || '').includes('Gexcel SafeDrive Bridge') &&
+            parsed.cloud_mode !== true
+          ) {
+            hData = parsed;
+            break;
+          }
+          return offline;
+        }
+      } catch {
+        // Retry silencioso em caso de latência de rede ou disco de rede (ex: N:\)
+      } finally {
+        window.clearTimeout(timer);
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, 400));
+      }
+    }
+
+    if (!hData) {
+      return offline;
+    }
+
+    const version = String(hData.connector_version || hData.version || '').trim();
+    const pastaEvogex = derivarPastaEvogexDeHealth(hData);
+    const pbEntitiesCount = Number(hData.pb_entities_count || 0);
+    const evogexFsSupported = Boolean(
+      hData.evogex_fs_supported || (version && compareSemverStr(version, MIN_CONNECTOR_VERSION_EVOGEX_FS) >= 0)
+    );
+
+    const state: ConectorLocalEvogexEstado = {
+      online: true,
+      version,
+      evogexFsSupported,
+      pastaEvogex,
+      pbEntitiesCount,
+    };
+    _cachedConnectorState = { state, at: Date.now() };
+    if (pastaEvogex) {
+      sincronizarPastaConectorLocalNoEstado(pastaEvogex, pbEntitiesCount);
+    }
+    if (!evogexFsSupported && version) {
+      void dispararAutoUpdateConectorSeDesatualizado(version);
+    }
+    return state;
+  })().finally(() => {
+    _connectorProbeInFlight = null;
+  });
+
+  return _connectorProbeInFlight;
+}
+
+export async function guardarPastaEvogexNoConectorLocal(caminho: string): Promise<{ ok: boolean; erro?: string }> {
+  const clean = String(caminho || '').trim().replace(/\\+$/, '');
+  if (!isWindowsPath(clean)) return { ok: false, erro: 'Caminho Windows inválido.' };
+  const br = await obterEstadoConectorLocalEvogex(false);
+  if (!br.online) return { ok: false, erro: 'Conector Local offline.' };
+  try {
+    const res = await fetch(`${LOCAL_BRIDGE_BASE}/api/safedrive/settings`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Evo-Local-Only': '1',
+        'X-Evo-Workspace-Id': obterWorkspaceIdIsolado(),
+      },
+      body: JSON.stringify({ pasta_evogex: clean }),
+      signal: AbortSignal.timeout(6000),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || data?.success === false) {
+      return { ok: false, erro: String(data?.error || 'Não foi possível atualizar a pasta no Conector Local.') };
+    }
+    _cachedConnectorState = null;
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, erro: err?.message || 'Falha de comunicação com o Conector Local.' };
+  }
+}
+
+async function bridgeGetJson<T = any>(path: string, timeoutMs = 10000): Promise<T | null> {
+  try {
+    const res = await fetch(`${LOCAL_BRIDGE_BASE}${path}`, {
+      method: 'GET',
+      headers: { 'X-Evo-Local-Only': '1' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    return (await res.json().catch(() => null)) as T | null;
+  } catch {
+    return null;
+  }
+}
+
+async function bridgePostJson<T = any>(path: string, body: unknown, timeoutMs = 20000): Promise<T | null> {
+  try {
+    const res = await fetch(`${LOCAL_BRIDGE_BASE}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Evo-Local-Only': '1' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    return (await res.json().catch(() => null)) as T | null;
+  } catch {
+    return null;
+  }
+}
 
 export function obterDeviceIdPosto(): string {
   try {
@@ -734,6 +1006,31 @@ async function lerEstadoRealPastaLocalV4DeHandle(rootHandle: any): Promise<Estad
 }
 
 export async function lerEstadoRealPastaLocalV4(): Promise<EstadoPastaLocalV4> {
+  if (
+    typeof window !== 'undefined' &&
+    !readSharedSandboxMeta() &&
+    !isTeleworkSessionActive() &&
+    (window as any).__GEXCEL_MOTOR_SOURCE__ !== 'local'
+  ) {
+    const br = await obterEstadoConectorLocalEvogex(false);
+    if (br.online && br.evogexFsSupported) {
+      const data = await bridgeGetJson<{
+        ok?: boolean;
+        autoritativo?: boolean;
+        compras_nifs?: string[];
+        vendas_nifs?: string[];
+        todos_nifs?: string[];
+      }>('/api/bridge/evogex-fs/v4-status', 10000);
+      if (data?.ok && data?.autoritativo) {
+        return {
+          autoritativo: true,
+          comprasNifs: new Set<string>(Array.isArray(data.compras_nifs) ? data.compras_nifs : []),
+          vendasNifs: new Set<string>(Array.isArray(data.vendas_nifs) ? data.vendas_nifs : []),
+          todosNifs: new Set<string>(Array.isArray(data.todos_nifs) ? data.todos_nifs : []),
+        };
+      }
+    }
+  }
   const rootHandle = await obterHandleEvogexAtivo(false);
   return lerEstadoRealPastaLocalV4DeHandle(rootHandle);
 }
@@ -757,16 +1054,17 @@ export async function purgarNifsAusentesNoServidor(
 }
 
 export async function tentarRestaurarPermissaoSilenciosaNoClique(): Promise<boolean> {
+  if (readSharedSandboxMeta() || isTeleworkSessionActive()) return false;
+  const br = await obterEstadoConectorLocalEvogex(false);
+  if (br.online) {
+    return true;
+  }
   const rootHandle = await obterHandleEvogexAtivo(false);
   if (!rootHandle) return false;
   try {
     if (typeof rootHandle.queryPermission === 'function') {
       const current = await rootHandle.queryPermission({ mode: 'readwrite' });
-      if (current === 'granted') return true;
-      if (typeof rootHandle.requestPermission === 'function') {
-        const req = await rootHandle.requestPermission({ mode: 'readwrite' });
-        return req === 'granted';
-      }
+      return current === 'granted';
     }
     return true;
   } catch {
@@ -775,6 +1073,19 @@ export async function tentarRestaurarPermissaoSilenciosaNoClique(): Promise<bool
 }
 
 export async function garantirAcessoPastaLocalNoClique(): Promise<boolean> {
+  if (readSharedSandboxMeta() || isTeleworkSessionActive()) return true;
+  if (typeof window !== 'undefined' && (window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') {
+    return true;
+  }
+
+  let br = await obterEstadoConectorLocalEvogex(false);
+  if (!br.online) {
+    br = await obterEstadoConectorLocalEvogex(true);
+  }
+  if (br.online) {
+    return true;
+  }
+
   const win = window as any;
   const rootHandle = await obterHandleEvogexAtivo(false);
   if (rootHandle) {
@@ -801,11 +1112,17 @@ export async function garantirAcessoPastaLocalNoClique(): Promise<boolean> {
     }
   }
 
+  const cfgAtual = obterLocalFsCentroConfig();
+  const sharedMeta = readSharedCentroMeta(cfgAtual?.id);
+  if (cfgAtual?.evogex_confirmado || sharedMeta?.evogexConfirmado) {
+    // Escritório já ligado anteriormente: nunca abrir seletor de pastas do browser durante uma importação
+    return true;
+  }
+
   if (typeof win.showDirectoryPicker !== 'function') {
     return false;
   }
 
-  const cfgAtual = obterLocalFsCentroConfig();
   const res = await escolherEInstalarPastaDadosEvogex({
     nomeCentro: cfgAtual?.nome || 'Escritório Principal',
     hostname: cfgAtual?.hostname || 'COMPUTADOR-LOCAL',
@@ -826,7 +1143,44 @@ export function sincronizarSqlitesParaPastaLocal(nif?: string, pedirPermissao = 
       if (typeof window !== 'undefined' && (window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') {
         return 0;
       }
-      if (readSharedSandboxMeta()) return 0;
+      if (readSharedSandboxMeta() || isTeleworkSessionActive()) return 0;
+
+      const br = await obterEstadoConectorLocalEvogex(false);
+      if (br.online && br.evogexFsSupported) {
+        const url = nif
+          ? `/api/efatura/exportar-sqlite/${encodeURIComponent(nif)}`
+          : '/api/efatura/exportar-todos-sqlites';
+        const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
+        if (!res.ok) return 0;
+        const data = await res.json();
+        const ficheiros: Array<{ rel_path: string; base64: string }> = data.ficheiros || [];
+        if (ficheiros.length === 0) return 0;
+
+        const payload = ficheiros
+          .filter(f => f?.rel_path && f?.base64)
+          .map(f => ({
+            rel_path: `BdsefaturaV4/${f.rel_path.replace(/^[\\/]+/, '')}`,
+            base64: f.base64,
+          }));
+        const wr = await bridgePostJson<{ ok?: boolean; gravados?: number }>(
+          '/api/bridge/evogex-fs/write-files',
+          { ficheiros: payload },
+          30000
+        );
+        if (wr?.ok) {
+          const gravados = Number(wr.gravados ?? payload.length);
+          const cfg = obterLocalFsCentroConfig();
+          if (cfg) {
+            cfg.evogex_confirmado = true;
+            cfg.total_sqlites_gravados = gravados;
+            cfg.updated_at = new Date().toISOString();
+            guardarLocalFsCentroConfig(cfg);
+          }
+          return gravados;
+        }
+        return 0;
+      }
+
       const rootHandle = await obterHandleEvogexAtivo(pedirPermissao);
       if (!rootHandle) return 0;
 
@@ -906,7 +1260,40 @@ async function executarExportSqliteParaDisco(target: string, incluirGlobais: boo
     if (typeof window !== 'undefined' && (window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') {
       return true;
     }
-    if (readSharedSandboxMeta()) return true;
+    if (readSharedSandboxMeta() || isTeleworkSessionActive()) return true;
+
+    const br = await obterEstadoConectorLocalEvogex(false);
+    if (br.online && br.evogexFsSupported) {
+      const url = `/api/efatura/exportar-sqlite/${encodeURIComponent(target)}?incluir_globais=${incluirGlobais ? 'true' : 'false'}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(25000) });
+      if (!res.ok) return false;
+      const data = await res.json();
+      const ficheiros: Array<{ rel_path: string; base64: string }> = data.ficheiros || [];
+      if (ficheiros.length === 0) return true;
+
+      const payload = ficheiros
+        .filter(f => f?.rel_path && f?.base64)
+        .map(f => ({
+          rel_path: `BdsefaturaV4/${f.rel_path.replace(/^[\\/]+/, '')}`,
+          base64: f.base64,
+        }));
+      const wr = await bridgePostJson<{ ok?: boolean; gravados?: number }>(
+        '/api/bridge/evogex-fs/write-files',
+        { ficheiros: payload },
+        25000
+      );
+      if (!wr?.ok) return false;
+      const gravados = Number(wr.gravados ?? payload.length);
+      const cfg = obterLocalFsCentroConfig();
+      if (cfg && gravados > 0) {
+        cfg.evogex_confirmado = true;
+        cfg.total_sqlites_gravados = gravados;
+        cfg.updated_at = new Date().toISOString();
+        guardarLocalFsCentroConfig(cfg);
+      }
+      return true;
+    }
+
     const rootHandle = await obterHandleEvogexAtivo(false);
     if (!rootHandle) return true;
 
@@ -1113,12 +1500,25 @@ export async function lerPoliticaRetencaoRecibosVerdesLocal(): Promise<PoliticaR
 
   let fromDisk: any = null;
   try {
-    const rootHandle = await obterHandleEvogexAtivo(false);
-    if (rootHandle) {
-      const sdDir = await rootHandle.getDirectoryHandle('safedrive', { create: false });
-      const fh = await sdDir.getFileHandle(MANUTENCAO_FILE_NAME, { create: false });
-      const file = await fh.getFile();
-      fromDisk = JSON.parse(await file.text());
+    const br = await obterEstadoConectorLocalEvogex(false);
+    if (br.online && br.evogexFsSupported) {
+      const rd = await bridgePostJson<{ ficheiros?: Array<{ rel_path: string; base64: string }> }>(
+        '/api/bridge/evogex-fs/read-files',
+        { paths: [`safedrive/${MANUTENCAO_FILE_NAME}`] },
+        8000
+      );
+      const f = rd?.ficheiros?.[0];
+      if (f?.base64) {
+        fromDisk = JSON.parse(new TextDecoder().decode(base64ToUint8Array(f.base64)));
+      }
+    } else {
+      const rootHandle = await obterHandleEvogexAtivo(false);
+      if (rootHandle) {
+        const sdDir = await rootHandle.getDirectoryHandle('safedrive', { create: false });
+        const fh = await sdDir.getFileHandle(MANUTENCAO_FILE_NAME, { create: false });
+        const file = await fh.getFile();
+        fromDisk = JSON.parse(await file.text());
+      }
     }
   } catch {
     // pasta ainda não ligada ou ficheiro ainda não existe
@@ -1164,6 +1564,54 @@ export async function executarLimpezaPdfsRecibosExpiradosLocal(
     return { removidos: 0, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
   }
   try {
+    const br = await obterEstadoConectorLocalEvogex(false);
+    if (br.online && br.evogexFsSupported) {
+      const rd = await bridgePostJson<{ ficheiros?: Array<{ rel_path: string; base64: string }> }>(
+        '/api/bridge/evogex-fs/read-files',
+        { paths: [`safedrive/${RV_MANIFEST_FILE_NAME}`] },
+        8000
+      );
+      const mf = rd?.ficheiros?.[0];
+      if (!mf?.base64) {
+        return { removidos: 0, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
+      }
+      const parsed = JSON.parse(new TextDecoder().decode(base64ToUint8Array(mf.base64)));
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        return { removidos: 0, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
+      }
+      const now = new Date();
+      const cutoff = new Date(now.getFullYear(), now.getMonth() - pol.mesesEfetivos, now.getDate());
+      const carenciaMs = pol.carenciaDias * 24 * 60 * 60 * 1000;
+      const mantidos: RvManifestEntry[] = [];
+      const apagarPaths: string[] = [];
+      for (const item of parsed as RvManifestEntry[]) {
+        const fimPeriodo = new Date(item.ano, item.mes, 0, 23, 59, 59);
+        const dtArq = Date.parse(item.arquivado_em || '') || now.getTime();
+        const foraCarencia = now.getTime() - dtArq >= carenciaMs;
+        if (fimPeriodo < cutoff && foraCarencia && item.rel_path) {
+          apagarPaths.push(`PDFs_Recibos/${String(item.rel_path).replace(/^[\\/]+/, '')}`);
+        } else {
+          mantidos.push(item);
+        }
+      }
+      if (apagarPaths.length > 0) {
+        await bridgePostJson('/api/bridge/evogex-fs/delete-files', { paths: apagarPaths }, 15000);
+        await bridgePostJson(
+          '/api/bridge/evogex-fs/write-files',
+          {
+            ficheiros: [
+              {
+                rel_path: `safedrive/${RV_MANIFEST_FILE_NAME}`,
+                text: JSON.stringify(mantidos, null, 2),
+              },
+            ],
+          },
+          10000
+        );
+      }
+      return { removidos: apagarPaths.length, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
+    }
+
     const rootHandle = await obterHandleEvogexAtivo(pedirPermissao);
     if (!rootHandle) return { removidos: 0, mesesEfetivos: pol.mesesEfetivos, tetoAnos: pol.tetoGlobalAnos };
     if (!pedirPermissao && typeof rootHandle.queryPermission === 'function') {
@@ -1229,7 +1677,71 @@ export async function sincronizarPdfsRecibosParaPastaLocal(nif: string, pedirPer
     if (typeof window !== 'undefined' && (window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') {
       return 0;
     }
-    if (readSharedSandboxMeta()) return 0;
+    if (readSharedSandboxMeta() || isTeleworkSessionActive()) return 0;
+
+    const br = await obterEstadoConectorLocalEvogex(false);
+    if (br.online && br.evogexFsSupported) {
+      const res = await fetch(`/api/recibos-verdes/exportar-pdfs/${encodeURIComponent(nif)}`);
+      if (!res.ok) return 0;
+      const data = await res.json();
+      const ficheiros: Array<{ rel_path: string; base64: string }> = data.ficheiros || [];
+      if (ficheiros.length === 0) return 0;
+
+      const nowIso = new Date().toISOString();
+      const novosRegistos: RvManifestEntry[] = [];
+      const payloadFiles: Array<{ rel_path: string; base64?: string; text?: string }> = [];
+
+      for (const f of ficheiros) {
+        if (!f?.rel_path || !f?.base64) continue;
+        const cleanRel = f.rel_path.replace(/^[\\/]+/, '');
+        payloadFiles.push({ rel_path: `PDFs_Recibos/${cleanRel}`, base64: f.base64 });
+        const { ano, mes } = extrairAnoMesDeRelPath(cleanRel);
+        novosRegistos.push({ rel_path: cleanRel, nif, ano, mes, arquivado_em: nowIso });
+      }
+
+      if (payloadFiles.length === 0) return 0;
+
+      const wr = await bridgePostJson<{ ok?: boolean; gravados?: number }>(
+        '/api/bridge/evogex-fs/write-files',
+        { ficheiros: payloadFiles },
+        30000
+      );
+      if (!wr?.ok) return 0;
+
+      try {
+        const rd = await bridgePostJson<{ ficheiros?: Array<{ rel_path: string; base64: string }> }>(
+          '/api/bridge/evogex-fs/read-files',
+          { paths: [`safedrive/${RV_MANIFEST_FILE_NAME}`] },
+          8000
+        );
+        let existentes: RvManifestEntry[] = [];
+        const mf = rd?.ficheiros?.[0];
+        if (mf?.base64) {
+          const parsed = JSON.parse(new TextDecoder().decode(base64ToUint8Array(mf.base64)));
+          if (Array.isArray(parsed)) existentes = parsed;
+        }
+        const byPath = new Map<string, RvManifestEntry>();
+        for (const e of existentes) if (e?.rel_path) byPath.set(e.rel_path, e);
+        for (const n of novosRegistos) byPath.set(n.rel_path, n);
+        await bridgePostJson(
+          '/api/bridge/evogex-fs/write-files',
+          {
+            ficheiros: [
+              {
+                rel_path: `safedrive/${RV_MANIFEST_FILE_NAME}`,
+                text: JSON.stringify(Array.from(byPath.values()), null, 2),
+              },
+            ],
+          },
+          10000
+        );
+      } catch {
+        // ignorar erro não bloqueante de manifesto
+      }
+      void executarLimpezaPdfsRecibosExpiradosLocal(false);
+      return Number(wr.gravados ?? payloadFiles.length);
+    }
+
     const rootHandle = await obterHandleEvogexAtivo(pedirPermissao);
     if (!rootHandle) return 0;
 
@@ -1295,6 +1807,42 @@ export async function abrirPastaNoExploradorNativo(
   subpasta?: string,
   origem: 'evogex' | 'antiga' = 'evogex'
 ): Promise<boolean> {
+  if (!readSharedSandboxMeta() && !isTeleworkSessionActive()) {
+    const resumo = obterResumoDestinosConfigurados();
+    const base = origem === 'antiga'
+      ? (resumo.pastaGexcelAntiga || 'C:\\Dados_GexcelApps')
+      : (resumo.pastaEvogex || 'C:\\Dados_evoGex');
+    const cleanBase = base.replace(/[\\/]+$/, '');
+    const cleanSub = (subpasta || '').replace(/^[\\/]+|[\\/]+$/g, '');
+    const targetPath = cleanSub ? `${cleanBase}\\${cleanSub}` : cleanBase;
+    if (isWindowsPath(targetPath)) {
+      try {
+        const resPost = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/open-folder`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Evo-Local-Only': '1' },
+          body: JSON.stringify({ path: targetPath }),
+          signal: AbortSignal.timeout(3000),
+        });
+        if (resPost.ok) return true;
+      } catch {
+        // fallback para /api/open-path
+      }
+      try {
+        const resGet = await fetch(
+          `${LOCAL_BRIDGE_BASE}/api/open-path?path=${encodeURIComponent(targetPath)}`,
+          {
+            method: 'GET',
+            headers: { 'X-Evo-Local-Only': '1' },
+            signal: AbortSignal.timeout(3000),
+          }
+        );
+        if (resGet.ok) return true;
+      } catch {
+        // Conector offline: segue fallback para browser
+      }
+    }
+  }
+
   const win = window as any;
   if (typeof win.showDirectoryPicker !== 'function') return false;
   try {
@@ -1679,164 +2227,230 @@ async function lerCentroJsonDoHandle(evogexHandle: any): Promise<Partial<LocalFs
  */
 export async function hidratarSessaoIsoladaLocal(silentEvent = false): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  if (readSharedSandboxMeta()) return false;
+  if (readSharedSandboxMeta() || isTeleworkSessionActive()) return false;
   const curCfg = obterLocalFsCentroConfig();
   const curId = (curCfg?.id || 'escritorio-principal').trim() || 'escritorio-principal';
   const wsId = obterWorkspaceIdIsolado();
   let algoHidratado = false;
+  let dataDbHidratadoViaConector = false;
+  let globaisHidratadosViaConector = false;
 
-  // A0. Hidratar base oficial index_core/pb_data/data.db a partir da pasta Dados_evoGex autorizada
+  // A0-Bridge. Prioridade ao Conector Local (:8095) — ligação permanente sem permissões efémeras
   try {
-    const evoHandle = await obterHandleEvogexAtivo(false);
-    if (evoHandle) {
-      let readOk = true;
-      if (typeof evoHandle.queryPermission === 'function') {
-        const perm = await evoHandle.queryPermission({ mode: 'read' });
-        readOk = perm === 'granted';
-      }
-      if (readOk) {
-        const dbBytes = await lerBytesDataDbDeHandle(evoHandle);
-        if (dbBytes && dbBytes.length > 0) {
+    const br = await obterEstadoConectorLocalEvogex(false);
+    if (br.online) {
+      const expRes = await fetch(`${LOCAL_BRIDGE_BASE}/api/bridge/workspace/export-sqlite`, {
+        headers: { 'X-Evo-Local-Only': '1', 'X-Evo-Workspace-Id': wsId },
+        signal: AbortSignal.timeout(15000),
+      }).catch(() => null);
+      if (expRes && expRes.ok) {
+        const expData = await expRes.json().catch(() => null);
+        if (expData?.ok && expData?.sqlite_b64 && Number(expData?.entidades_count || 0) > 0) {
           const hRes = await fetch('/api/bridge/workspace/hydrate-sqlite', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'X-Evo-Workspace-Id': wsId,
             },
-            body: JSON.stringify({ sqlite_b64: arrayBufferToBase64(dbBytes.buffer as ArrayBuffer) }),
+            body: JSON.stringify({ sqlite_b64: expData.sqlite_b64 }),
           });
           if (hRes.ok) {
-            const hData = await hRes.json().catch(() => null);
-            const entCount = Number(hData?.entidades_count || 0);
-            if (entCount > 0 || curCfg) {
-              const baseCfg = curCfg || normalizeLocalFsCentro({ id: curId }, curId);
-              const nextCfg: LocalFsCentroConfig = {
-                ...baseCfg,
-                evogex_confirmado: true,
-                total_entidades_carregadas: entCount || baseCfg.total_entidades_carregadas,
-                updated_at: new Date().toISOString(),
-              };
-              const map = readRawCentrosMap();
-              map[nextCfg.id] = nextCfg;
-              writeCentrosMap(map);
-              localStorage.setItem(ACTIVE_ID_STORAGE_KEY, nextCfg.id);
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(nextCfg));
-              writeSharedCentroMeta({
-                id: nextCfg.id,
-                nome: nextCfg.nome,
-                pastaEvogex: nextCfg.pasta_evogex_display,
-                pastaAntiga: nextCfg.pasta_gexcel_antiga_display,
-                evogexConfirmado: true,
-                entidadesCount: entCount,
-                makeActive: true,
-              });
-            }
-            if (entCount > 0) {
-              algoHidratado = true;
-            }
+            dataDbHidratadoViaConector = true;
+            algoHidratado = true;
+          }
+        }
+      }
+
+      if (br.evogexFsSupported) {
+        const rd = await bridgePostJson<{ ficheiros?: Array<{ rel_path: string; base64: string }> }>(
+          '/api/bridge/evogex-fs/read-files',
+          { paths: ['BdsefaturaV4/controlo_geral.db', 'BdsefaturaV4/pendentes_efatura.db'] },
+          15000
+        );
+        const ficheiros = (rd?.ficheiros || [])
+          .filter(f => f?.rel_path && f?.base64)
+          .map(f => ({
+            rel_path: f.rel_path.replace(/^BdsefaturaV4[\\/]/i, ''),
+            base64: f.base64,
+          }));
+        if (ficheiros.length > 0) {
+          const resSql = await fetch('/api/efatura/hidratar-sqlites-locais', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Evo-Workspace-Id': wsId,
+            },
+            body: JSON.stringify({ ficheiros }),
+          });
+          if (resSql.ok) {
+            globaisHidratadosViaConector = true;
+            algoHidratado = true;
           }
         }
       }
     }
   } catch (err) {
-    console.warn('[LOCAL FS] Aviso ao hidratar data.db do Gestor de Entidades:', err);
+    console.warn('[LOCAL FS] Aviso ao hidratar via Conector Local:', err);
   }
 
-  // A. Hidratar entidades (tCredenciais.xml) do posto ativo
-  try {
-    let antHandle = activeAntigaHandle && activeAntigaHandleId === curId ? activeAntigaHandle : null;
-    if (!antHandle) {
-      antHandle = await loadHandleIdb(`gexcel_antiga_root::${curId}`);
-      if (!antHandle && (curId === 'escritorio-principal' || /-E01$/i.test(curId))) {
-        antHandle = await loadHandleIdb('gexcel_antiga_root');
-      }
-    }
-
-    let xmlContent: string | null = null;
-    if (antHandle && typeof antHandle.queryPermission === 'function') {
-      try {
-        const perm = await antHandle.queryPermission({ mode: 'read' });
-        if (perm === 'granted') {
-          xmlContent = await tentarLerTCredenciaisDeHandle(antHandle);
-          if (xmlContent) {
-            await saveHandleIdb(`tcred_xml_text::${curId}`, xmlContent);
-          }
+  // A0. Hidratar base oficial index_core/pb_data/data.db a partir da pasta Dados_evoGex autorizada
+  if (!dataDbHidratadoViaConector) {
+    try {
+      const evoHandle = await obterHandleEvogexAtivo(false);
+      if (evoHandle) {
+        let readOk = true;
+        if (typeof evoHandle.queryPermission === 'function') {
+          const perm = await evoHandle.queryPermission({ mode: 'read' });
+          readOk = perm === 'granted';
         }
-      } catch {
-        // fallback para cache local IndexedDB
-      }
-    }
-
-    if (!xmlContent) {
-      const cached = await loadHandleIdb(`tcred_xml_text::${curId}`);
-      if (typeof cached === 'string' && cached.trim()) {
-        xmlContent = cached;
-      }
-    }
-
-    if (xmlContent && xmlContent.trim()) {
-      const resXml = await fetch('/api/entidades/importar-tcredenciais', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Evo-Workspace-Id': wsId,
-        },
-        body: JSON.stringify({
-          xml_content: xmlContent,
-          nome_pasta: curCfg?.pasta_gexcel_antiga_display || '',
-        }),
-      });
-      if (resXml.ok) {
-        algoHidratado = true;
-      }
-    }
-  } catch (err) {
-    console.warn('[LOCAL FS] Aviso ao hidratar tCredenciais local:', err);
-  }
-
-  // B. Hidratar controlo_geral.db e pendentes_efatura.db da pasta BdsefaturaV4 local (se já autorizada)
-  try {
-    const evoHandle = await obterHandleEvogexAtivo(false);
-    if (evoHandle) {
-      let readOk = true;
-      if (typeof evoHandle.queryPermission === 'function') {
-        const perm = await evoHandle.queryPermission({ mode: 'read' });
-        readOk = perm === 'granted';
-      }
-      if (readOk) {
-        const v4Handle = await evoHandle.getDirectoryHandle('BdsefaturaV4', { create: false }).catch(() => null);
-        if (v4Handle) {
-          const ficheiros: Array<{ rel_path: string; base64: string }> = [];
-          for (const dbName of ['controlo_geral.db', 'pendentes_efatura.db']) {
-            try {
-              const fh = await v4Handle.getFileHandle(dbName, { create: false });
-              const file = await fh.getFile();
-              if (file.size > 0 && file.size <= 35 * 1024 * 1024) {
-                const buf = await file.arrayBuffer();
-                ficheiros.push({ rel_path: dbName, base64: arrayBufferToBase64(buf) });
-              }
-            } catch {
-              // ficheiro ainda não existe localmente
-            }
-          }
-          if (ficheiros.length > 0) {
-            const resSql = await fetch('/api/efatura/hidratar-sqlites-locais', {
+        if (readOk) {
+          const dbBytes = await lerBytesDataDbDeHandle(evoHandle);
+          if (dbBytes && dbBytes.length > 0) {
+            const hRes = await fetch('/api/bridge/workspace/hydrate-sqlite', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'X-Evo-Workspace-Id': wsId,
               },
-              body: JSON.stringify({ ficheiros }),
+              body: JSON.stringify({ sqlite_b64: arrayBufferToBase64(dbBytes.buffer as ArrayBuffer) }),
             });
-            if (resSql.ok) {
-              algoHidratado = true;
+            if (hRes.ok) {
+              const hData = await hRes.json().catch(() => null);
+              const entCount = Number(hData?.entidades_count || 0);
+              if (entCount > 0 || curCfg) {
+                const baseCfg = curCfg || normalizeLocalFsCentro({ id: curId }, curId);
+                const nextCfg: LocalFsCentroConfig = {
+                  ...baseCfg,
+                  evogex_confirmado: true,
+                  total_entidades_carregadas: entCount || baseCfg.total_entidades_carregadas,
+                  updated_at: new Date().toISOString(),
+                };
+                const map = readRawCentrosMap();
+                map[nextCfg.id] = nextCfg;
+                writeCentrosMap(map);
+                localStorage.setItem(ACTIVE_ID_STORAGE_KEY, nextCfg.id);
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(nextCfg));
+                writeSharedCentroMeta({
+                  id: nextCfg.id,
+                  nome: nextCfg.nome,
+                  pastaEvogex: nextCfg.pasta_evogex_display,
+                  pastaAntiga: nextCfg.pasta_gexcel_antiga_display,
+                  evogexConfirmado: true,
+                  entidadesCount: entCount,
+                  makeActive: true,
+                });
+              }
+              if (entCount > 0) {
+                algoHidratado = true;
+              }
             }
           }
         }
       }
+    } catch (err) {
+      console.warn('[LOCAL FS] Aviso ao hidratar data.db do Gestor de Entidades:', err);
     }
-  } catch (err) {
-    console.warn('[LOCAL FS] Aviso ao hidratar SQLites locais:', err);
+  }
+
+  // A. Hidratar entidades (tCredenciais.xml) do posto ativo (apenas se data.db não tiver entidades)
+  if (!dataDbHidratadoViaConector) {
+    try {
+      let antHandle = activeAntigaHandle && activeAntigaHandleId === curId ? activeAntigaHandle : null;
+      if (!antHandle) {
+        antHandle = await loadHandleIdb(`gexcel_antiga_root::${curId}`);
+        if (!antHandle && (curId === 'escritorio-principal' || /-E01$/i.test(curId))) {
+          antHandle = await loadHandleIdb('gexcel_antiga_root');
+        }
+      }
+
+      let xmlContent: string | null = null;
+      if (antHandle && typeof antHandle.queryPermission === 'function') {
+        try {
+          const perm = await antHandle.queryPermission({ mode: 'read' });
+          if (perm === 'granted') {
+            xmlContent = await tentarLerTCredenciaisDeHandle(antHandle);
+            if (xmlContent) {
+              await saveHandleIdb(`tcred_xml_text::${curId}`, xmlContent);
+            }
+          }
+        } catch {
+          // fallback para cache local IndexedDB
+        }
+      }
+
+      if (!xmlContent) {
+        const cached = await loadHandleIdb(`tcred_xml_text::${curId}`);
+        if (typeof cached === 'string' && cached.trim()) {
+          xmlContent = cached;
+        }
+      }
+
+      if (xmlContent && xmlContent.trim()) {
+        const resXml = await fetch('/api/entidades/importar-tcredenciais', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Evo-Workspace-Id': wsId,
+          },
+          body: JSON.stringify({
+            xml_content: xmlContent,
+            nome_pasta: curCfg?.pasta_gexcel_antiga_display || '',
+          }),
+        });
+        if (resXml.ok) {
+          algoHidratado = true;
+        }
+      }
+    } catch (err) {
+      console.warn('[LOCAL FS] Aviso ao hidratar tCredenciais local:', err);
+    }
+  }
+
+  // B. Hidratar controlo_geral.db e pendentes_efatura.db da pasta BdsefaturaV4 local (fallback browser)
+  if (!globaisHidratadosViaConector) {
+    try {
+      const evoHandle = await obterHandleEvogexAtivo(false);
+      if (evoHandle) {
+        let readOk = true;
+        if (typeof evoHandle.queryPermission === 'function') {
+          const perm = await evoHandle.queryPermission({ mode: 'read' });
+          readOk = perm === 'granted';
+        }
+        if (readOk) {
+          const v4Handle = await evoHandle.getDirectoryHandle('BdsefaturaV4', { create: false }).catch(() => null);
+          if (v4Handle) {
+            const ficheiros: Array<{ rel_path: string; base64: string }> = [];
+            for (const dbName of ['controlo_geral.db', 'pendentes_efatura.db']) {
+              try {
+                const fh = await v4Handle.getFileHandle(dbName, { create: false });
+                const file = await fh.getFile();
+                if (file.size > 0 && file.size <= 35 * 1024 * 1024) {
+                  const buf = await file.arrayBuffer();
+                  ficheiros.push({ rel_path: dbName, base64: arrayBufferToBase64(buf) });
+                }
+              } catch {
+                // ficheiro ainda não existe localmente
+              }
+            }
+            if (ficheiros.length > 0) {
+              const resSql = await fetch('/api/efatura/hidratar-sqlites-locais', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-Evo-Workspace-Id': wsId,
+                },
+                body: JSON.stringify({ ficheiros }),
+              });
+              if (resSql.ok) {
+                algoHidratado = true;
+              }
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[LOCAL FS] Aviso ao hidratar SQLites locais:', err);
+    }
   }
 
   if (algoHidratado && !silentEvent) {
@@ -1861,6 +2475,47 @@ export async function reconectarPastaEscritorioNoEfatura(): Promise<{
   const wsId = getOrCreateSharedWorkspaceId(targetId);
 
   try {
+    const br = await obterEstadoConectorLocalEvogex(true);
+    if (br.online) {
+      await hidratarSessaoIsoladaLocal(true);
+      const entResBr = await fetch('/api/entidades', {
+        headers: { 'X-Evo-Workspace-Id': wsId },
+        cache: 'no-store',
+      }).catch(() => null);
+      let totalBr = 0;
+      if (entResBr && entResBr.ok) {
+        const entDataBr = await entResBr.json().catch(() => null);
+        totalBr = Number(entDataBr?.total ?? entDataBr?.entidades?.length ?? 0);
+      }
+      if (totalBr > 0) {
+        const displayPathBr =
+          br.pastaEvogex ||
+          cfgAtual?.pasta_evogex_display ||
+          sharedMeta?.pastaEvogex ||
+          sugerirPastaEvogexPorEscritorio(targetId);
+        const nextCfgBr = normalizeLocalFsCentro(
+          {
+            ...cfgAtual,
+            id: targetId,
+            nome: cfgAtual?.nome || sharedMeta?.nome || 'Escritório Principal',
+            pasta_evogex_display: displayPathBr,
+            evogex_confirmado: true,
+            total_entidades_carregadas: totalBr,
+            updated_at: new Date().toISOString(),
+          },
+          targetId
+        );
+        guardarLocalFsCentroConfig(nextCfgBr);
+        return { ok: true, totalEntidades: totalBr, precisaGestor: false };
+      }
+      return {
+        ok: false,
+        totalEntidades: 0,
+        precisaGestor: true,
+        erro: 'O Conector Local está ativo, mas ainda não existem entidades nesta pasta. Importe a carteira no Gestor de Entidades.',
+      };
+    }
+
     let evogexHandle = await obterHandleEvogexAtivo(true);
 
     if (!evogexHandle) {
@@ -1992,13 +2647,44 @@ export async function limparCredenciaisTemporariasIdb(): Promise<void> {
 export async function hidratarSqliteNifSobDemanda(nif: string, forcar = false): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   if ((window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') return false;
-  if (readSharedSandboxMeta()) return false;
+  if (readSharedSandboxMeta() || isTeleworkSessionActive()) return false;
 
   const nifClean = String(nif || '').replace(/\D/g, '').slice(0, 9);
   if (nifClean.length !== 9) return false;
   if (!forcar && _hydratedNifsMem.has(nifClean)) return true;
 
   try {
+    const br = await obterEstadoConectorLocalEvogex(false);
+    if (br.online && br.evogexFsSupported) {
+      const rd = await bridgePostJson<{ ok?: boolean; ficheiros?: Array<{ rel_path: string; base64: string }> }>(
+        '/api/bridge/evogex-fs/read-files',
+        { nif_dir: nifClean },
+        15000
+      );
+      if (rd?.ok) {
+        const ficheiros = (rd.ficheiros || []).filter(f => f?.rel_path && f?.base64);
+        if (ficheiros.length === 0) {
+          _hydratedNifsMem.add(nifClean);
+          return true;
+        }
+        const wsId = obterWorkspaceIdIsolado();
+        const res = await fetch('/api/efatura/hidratar-sqlites-locais', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Evo-Workspace-Id': wsId,
+          },
+          body: JSON.stringify({ ficheiros }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (res.ok) {
+          _hydratedNifsMem.add(nifClean);
+          return true;
+        }
+        return false;
+      }
+    }
+
     const evoHandle = await obterHandleEvogexAtivo(false);
     if (!evoHandle) return false;
     if (typeof evoHandle.queryPermission === 'function') {
@@ -2063,24 +2749,36 @@ export async function hidratarSqliteNifSobDemanda(nif: string, forcar = false): 
 export async function hidratarTodosSqlitesNifsSobDemanda(nifs?: string[]): Promise<number> {
   if (typeof window === 'undefined') return 0;
   if ((window as any).__GEXCEL_MOTOR_SOURCE__ === 'local') return 0;
-  if (readSharedSandboxMeta()) return 0;
+  if (readSharedSandboxMeta() || isTeleworkSessionActive()) return 0;
 
   let alvoNifs: string[] = [];
   if (Array.isArray(nifs) && nifs.length > 0) {
     alvoNifs = Array.from(new Set(nifs.map((n) => String(n || '').replace(/\D/g, '').slice(0, 9)).filter((n) => n.length === 9)));
   } else {
     try {
-      const evoHandle = await obterHandleEvogexAtivo(false);
-      if (!evoHandle) return 0;
-      if (typeof evoHandle.queryPermission === 'function') {
-        const perm = await evoHandle.queryPermission({ mode: 'read' });
-        if (perm !== 'granted') return 0;
-      }
-      const v4Handle = await evoHandle.getDirectoryHandle('BdsefaturaV4', { create: false }).catch(() => null);
-      if (!v4Handle || typeof v4Handle.entries !== 'function') return 0;
-      for await (const [dname, entryHandle] of v4Handle.entries()) {
-        if (entryHandle?.kind === 'directory' && /^\d{9}$/.test(String(dname))) {
-          alvoNifs.push(String(dname));
+      const br = await obterEstadoConectorLocalEvogex(false);
+      if (br.online && br.evogexFsSupported) {
+        const rd = await bridgePostJson<{ ok?: boolean; nifs?: string[] }>(
+          '/api/bridge/evogex-fs/read-files',
+          { list_v4_nifs: true },
+          10000
+        );
+        if (rd?.ok && Array.isArray(rd.nifs)) {
+          alvoNifs = rd.nifs.filter((n) => /^\d{9}$/.test(String(n)));
+        }
+      } else {
+        const evoHandle = await obterHandleEvogexAtivo(false);
+        if (!evoHandle) return 0;
+        if (typeof evoHandle.queryPermission === 'function') {
+          const perm = await evoHandle.queryPermission({ mode: 'read' });
+          if (perm !== 'granted') return 0;
+        }
+        const v4Handle = await evoHandle.getDirectoryHandle('BdsefaturaV4', { create: false }).catch(() => null);
+        if (!v4Handle || typeof v4Handle.entries !== 'function') return 0;
+        for await (const [dname, entryHandle] of v4Handle.entries()) {
+          if (entryHandle?.kind === 'directory' && /^\d{9}$/.test(String(dname))) {
+            alvoNifs.push(String(dname));
+          }
         }
       }
     } catch {

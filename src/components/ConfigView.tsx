@@ -40,6 +40,8 @@ import type {
 import {
   obterLocalFsCentroConfig,
   obterLocalFsTodosCentrosMap,
+  obterEstadoConectorLocalEvogex,
+  guardarPastaEvogexNoConectorLocal,
   selecionarLocalFsCentroAtivo,
   sugerirPastaEvogexPorEscritorio,
   guardarLocalFsCentroConfig,
@@ -47,6 +49,7 @@ import {
   escolherPastaDadosGexcelAntigos,
   sincronizarSqlitesParaPastaLocal,
   abrirPastaNoExploradorNativo,
+  type ConectorLocalEvogexEstado,
   type LocalFsCentroConfig,
 } from '../lib/localFsBridge';
 
@@ -106,6 +109,13 @@ export function ConfigView() {
   const [mostrarPastasTecnicas, setMostrarPastasTecnicas] = useState<boolean>(false);
 
   const [localFsCfg, setLocalFsCfg] = useState<LocalFsCentroConfig | null>(() => obterLocalFsCentroConfig());
+  const [conectorEstado, setConectorEstado] = useState<ConectorLocalEvogexEstado>({
+    online: false,
+    version: '',
+    evogexFsSupported: false,
+    pastaEvogex: '',
+    pbEntitiesCount: 0,
+  });
   const [caminhoPropostoEvogex, setCaminhoPropostoEvogex] = useState<string>(
     () => obterLocalFsCentroConfig()?.pasta_evogex_display || 'C:\\Dados_evoGex'
   );
@@ -114,6 +124,18 @@ export function ConfigView() {
   );
 
   useEffect(() => {
+    const refreshConector = () => {
+      void obterEstadoConectorLocalEvogex(true).then((st) => {
+        setConectorEstado(st);
+        const updated = obterLocalFsCentroConfig();
+        if (updated) {
+          setLocalFsCfg(updated);
+          if (updated.pasta_evogex_display) setCaminhoPropostoEvogex(updated.pasta_evogex_display);
+        }
+      });
+    };
+    refreshConector();
+    window.addEventListener('focus', refreshConector);
     const onFsUpdated = (e: Event) => {
       const detail = (e as CustomEvent<LocalFsCentroConfig>).detail || obterLocalFsCentroConfig();
       setLocalFsCfg(detail);
@@ -121,7 +143,10 @@ export function ConfigView() {
       if (detail?.pasta_gexcel_antiga_display) setCaminhoPropostoAntiga(detail.pasta_gexcel_antiga_display);
     };
     window.addEventListener('gexcel-local-fs-updated', onFsUpdated);
-    return () => window.removeEventListener('gexcel-local-fs-updated', onFsUpdated);
+    return () => {
+      window.removeEventListener('focus', refreshConector);
+      window.removeEventListener('gexcel-local-fs-updated', onFsUpdated);
+    };
   }, []);
 
   // Modal de criação / edição de Centro de Dados Nomeado
@@ -645,6 +670,9 @@ export function ConfigView() {
     guardarLocalFsCentroConfig(novoCfg);
     setLocalFsCfg(novoCfg);
     setNomePropostoEscritorio(nomeLimpo);
+    if (conectorEstado.online && novoCfg.pasta_evogex_display) {
+      await guardarPastaEvogexNoConectorLocal(novoCfg.pasta_evogex_display);
+    }
     if (isCloudClient) {
       await syncCloudOfficeMetadata(novoCfg.id, novoCfg.nome, novoCfg.pasta_evogex_display, novoCfg.pasta_gexcel_antiga_display);
     } else {
@@ -752,9 +780,12 @@ export function ConfigView() {
     setMensagemErro(null);
     setMensagemSucesso(null);
     try {
-      const total = await sincronizarSqlitesParaPastaLocal(undefined, true);
+      const br = await obterEstadoConectorLocalEvogex(false);
+      const total = await sincronizarSqlitesParaPastaLocal(undefined, !br.online);
       if (total > 0) {
         setMensagemSucesso(`${total} ficheiro(s) SQLite (.db) atualizados e gravados diretamente na sua pasta BdsefaturaV4 local.`);
+      } else if (br.online && (localFsCfg?.evogex_confirmado || br.pastaEvogex)) {
+        setMensagemSucesso(`As bases SQLite já estão sincronizadas com a pasta permanente (${br.pastaEvogex || baseEvogexAtiva}).`);
       } else {
         await handleEscolherPastaEvogexDireto();
       }
@@ -1664,18 +1695,26 @@ export function ConfigView() {
               </button>
             </div>
 
-            {localFsCfg?.evogex_confirmado ? (
+            {localFsCfg?.evogex_confirmado || (conectorEstado.online && conectorEstado.pastaEvogex) ? (
               <div className="p-2.5 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center space-x-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>
-                  <strong>Pasta ligada e gravada permanentemente:</strong> {baseEvogexAtiva} (mantém-se ativa ao fechar e reabrir a aplicação).
+                  {conectorEstado.online ? (
+                    <>
+                      <strong>Ligação permanente ativa via Conector Local evoGex:</strong> {conectorEstado.pastaEvogex || baseEvogexAtiva} (mantém-se ligada automaticamente ao fechar o navegador ou reiniciar o computador).
+                    </>
+                  ) : (
+                    <>
+                      <strong>Pasta ligada e gravada permanentemente:</strong> {baseEvogexAtiva} (mantém-se ativa ao fechar e reabrir a aplicação).
+                    </>
+                  )}
                 </span>
               </div>
             ) : (
               <div className="p-2.5 rounded bg-amber-50 dark:bg-[#241a08] border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200 flex items-center space-x-2">
                 <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
                 <span>
-                  Clique no botão azul <strong>"Escolher / Ligar Pasta no Computador"</strong> e selecione <code>C:\Dados_evoGex</code> para o navegador abrir diretamente essa pasta e gravar aí os ficheiros SQLite.
+                  Ligue a pasta do escritório através do <strong>Conector Local evoGex</strong> ou clique no botão azul <strong>"Escolher / Ligar Pasta no Computador"</strong> para associar <code>C:\Dados_evoGex</code> uma única vez.
                 </span>
               </div>
             )}

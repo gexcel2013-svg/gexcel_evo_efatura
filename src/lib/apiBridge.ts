@@ -340,7 +340,11 @@ if (typeof window !== 'undefined') {
     const matchPb = rawUrl.match(LOCAL_PB_PREFIX);
     const isLocalOnly = new Headers(init?.headers || undefined).get('X-Evo-Local-Only') === '1';
     const pbPathPart = matchPb ? matchPb[3] || '/' : '';
-    if (matchPb && isCloudHost && !isLocalOnly && !pbPathPart.startsWith('/api/bridge/health')) {
+    const isLocalBridgeOnlyRoute =
+      pbPathPart.startsWith('/api/bridge/') ||
+      pbPathPart.startsWith('/api/open-path') ||
+      pbPathPart.startsWith('/api/safedrive/');
+    if (matchPb && isCloudHost && !isLocalOnly && !isLocalBridgeOnlyRoute) {
       const pathPart = pbPathPart;
       try {
         const cloudPbRes = await origFetch(pathPart, withWorkspaceHeader(init));

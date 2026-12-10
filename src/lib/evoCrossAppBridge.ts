@@ -492,3 +492,35 @@ export function clearSharedSandboxMeta(): void {
     window.dispatchEvent(new CustomEvent('gevo-sandbox-changed', { detail: null }));
   }
 }
+
+function getDbRevCookieName(): string {
+  return `gevo_db_rev_${getEvoChannelKey()}`;
+}
+
+export function stampSharedDbRevision(): string {
+  const rev = String(Date.now());
+  const name = getDbRevCookieName();
+  writeCookieRaw(name, rev, 24 * 3600);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(name, rev);
+    }
+  } catch {
+    // ignore
+  }
+  return rev;
+}
+
+export function readSharedDbRevision(): string {
+  const name = getDbRevCookieName();
+  const fromCookie = readCookieRaw(name);
+  if (fromCookie) return fromCookie;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem(name) || '';
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
