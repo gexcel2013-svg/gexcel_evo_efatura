@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { type Entidade2faInfo } from './SmsBridgeCard';
 import { getMotorSource, type MotorSourceType } from '../lib/apiBridge';
+import { useAuth } from '../lib/auth';
 import {
   formatarUltimaExecucao,
   formatarUltimaExecucaoCompleta,
@@ -94,6 +95,9 @@ interface Entidade {
   nif_cc?: string;
   nomecli: string;
   tem_credenciais_at?: boolean;
+  pode_executar_download?: boolean;
+  pode_executar_upload?: boolean;
+  em_carteira?: boolean;
 }
 
 interface InfoMes {
@@ -256,6 +260,8 @@ export default function CommandCenter({
   ano: anoProp,
   onAnoChange
 }: CommandCenterProps) {
+  const { currentUser } = useAuth();
+  const isReadOnlyUser = currentUser?.exec_permission === 'READ_ONLY';
   const [entidades, setEntidades] = useState<Entidade[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [nifFiltroEmpresa, setNifFiltroEmpresa] = useState<string>("");
@@ -2881,6 +2887,16 @@ export default function CommandCenter({
                 )}
               </div>
 
+              {isReadOnlyUser && (
+                <span
+                  title="O seu utilizador está configurado em Modo Só Leitura"
+                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-amber-100 dark:bg-amber-950 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-mono text-[11px] font-semibold"
+                >
+                  <Lock className="w-3 h-3 shrink-0" />
+                  <span>Modo Só Leitura</span>
+                </span>
+              )}
+
               {isSyncing ? (
                 <button
                   type="button"
@@ -2895,15 +2911,16 @@ export default function CommandCenter({
                   type="button"
                   data-evo-guide-target="btn-iniciar"
                   onClick={handleSync}
-                  disabled={selectedIds.size === 0 || meses.size === 0}
-                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded font-mono text-xs font-bold uppercase tracking-wider cursor-pointer shadow-xs transition ${
-                    selectedIds.size === 0 || meses.size === 0
+                  disabled={isReadOnlyUser || selectedIds.size === 0 || meses.size === 0}
+                  title={isReadOnlyUser ? 'Utilizador em Modo Só Leitura — execuções bloqueadas' : undefined}
+                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded font-mono text-xs font-bold uppercase tracking-wider shadow-xs transition ${
+                    isReadOnlyUser || selectedIds.size === 0 || meses.size === 0
                       ? 'bg-slate-200 dark:bg-[#182838] text-slate-500 cursor-not-allowed'
                       : reimportarTudo
-                        ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                        ? 'bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
                         : tipoOperacao === 'vendas'
-                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                          : 'bg-[#0284c7] hover:bg-[#0369a1] text-white'
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                          : 'bg-[#0284c7] hover:bg-[#0369a1] text-white cursor-pointer'
                   }`}
                 >
                   {reimportarTudo ? <RotateCcw className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
@@ -3593,8 +3610,14 @@ export default function CommandCenter({
                               e.stopPropagation();
                               iniciarExtracaoParaEntidade(ent);
                             }}
-                            disabled={statusInfo.type === 'active'}
-                            title={`Extrair faturas desta empresa (${ent.nomecli || nifReal})`}
+                            disabled={statusInfo.type === 'active' || isReadOnlyUser || ent.pode_executar_download === false}
+                            title={
+                              isReadOnlyUser
+                                ? 'Modo Só Leitura — execuções bloqueadas'
+                                : ent.pode_executar_download === false
+                                ? 'Empresa fora da sua carteira de execução'
+                                : `Extrair faturas desta empresa (${ent.nomecli || nifReal})`
+                            }
                             className="w-6 h-6 inline-flex items-center justify-center rounded bg-[#0284c7] text-white hover:bg-[#0369a1] disabled:opacity-50 cursor-pointer"
                           >
                             {statusInfo.type === 'active' ? (

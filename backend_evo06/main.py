@@ -606,6 +606,13 @@ async def add_pna_headers(request: Request, call_next):
             return err_resp
         role_u = str(auth_user.get("role") or "").upper()
         is_dev_user = role_u in ("DEV", "SUPERADMIN")
+    elif not is_cloud and req_path.startswith("/api/") and not is_internal_localhost:
+        raw_tok = _extract_token_from_request(request, request.query_params.get("token", ""))
+        if raw_tok and str(raw_tok).strip().startswith("gxtk."):
+            auth_user = await asyncio.to_thread(_validar_token_cloud_cached, request, raw_tok)
+            if auth_user:
+                role_u = str(auth_user.get("role") or "").upper()
+                is_dev_user = role_u in ("DEV", "SUPERADMIN")
 
     raw_sbx = (request.headers.get("x-evo-sandbox-id") or request.query_params.get("sandbox_id") or "").strip().upper()
     if raw_sbx and re.match(r"^SBX-[A-Z0-9]{6,16}$", raw_sbx):
@@ -1098,6 +1105,67 @@ class ModoTesteScraperRequest(BaseModel):
     ativo: bool = True
 
 
+def _get_visible_nifs_set_if_restricted() -> Optional[set]:
+    auth_u = workspace_context.get_current_auth_user()
+    if not auth_u or pb_client._is_admin_or_dev_auth(auth_u):
+        return None
+    return {str(e.get("nif") or "").strip() for e in pb_client.get_lista_entidades_ui() if str(e.get("nif") or "").strip()}
+
+
+def _enforce_efatura_entity_execution(nifs: List[str], is_upload: bool = False) -> Dict[str, str]:
+    auth_u = workspace_context.get_current_auth_user()
+    audit_meta = {
+        "executado_por_nome": str((auth_u or {}).get("nome") or (auth_u or {}).get("username") or "Sistema"),
+        "executado_por_email": str((auth_u or {}).get("email") or ""),
+        "executado_em": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    if not auth_u or pb_client._is_admin_or_dev_auth(auth_u):
+        return audit_meta
+
+    role_up = str(auth_u.get("role") or "OPERADOR").strip().upper()
+    exec_perm = str(
+        auth_u.get("exec_permission")
+        or ("READ_ONLY" if role_up in ("CONSULTA", "READONLY") else "FULL_EXECUTION")
+    ).strip().upper()
+    if exec_perm == "READ_ONLY":
+        raise HTTPException(
+            status_code=403,
+            detail="A sua conta tem permissão de Só Leitura. Não pode executar recolhas nem submissões.",
+        )
+    if is_upload and exec_perm == "DOWNLOAD_ONLY":
+        raise HTTPException(
+            status_code=403,
+            detail="A sua conta tem permissão apenas para Downloads. Submissões requerem Execução Completa.",
+        )
+    for raw_n in nifs:
+        n_clean = re.sub(r"[^0-9]", "", str(raw_n or "")).strip()[:9]
+        if not n_clean:
+            continue
+        acc = pb_client.avaliar_acesso_entidade(n_clean, auth_u)
+        allowed = acc["can_upload"] if is_upload else acc["can_download"]
+        if not acc["visible"] or not allowed:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Sem permissão para executar operações na entidade {n_clean} (fora da sua carteira ou reservada ao Administrador).",
+            )
+    return audit_meta
+
+
+def _enforce_efatura_query_nif(nif: str) -> None:
+    n_clean = re.sub(r"[^0-9]", "", str(nif or "")).strip()[:9]
+    if not n_clean:
+        return
+    auth_u = workspace_context.get_current_auth_user()
+    if not auth_u or pb_client._is_admin_or_dev_auth(auth_u):
+        return
+    acc = pb_client.avaliar_acesso_entidade(n_clean, auth_u)
+    if not acc["visible"]:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Sem permissão para consultar dados da entidade {n_clean}.",
+        )
+
+
 # -------------------------------------------------------------------------
 # ROTAS DO SISTEMA E HEALTHCHECK
 # -------------------------------------------------------------------------
@@ -1270,6 +1338,7 @@ def api_sondagem_totais(req: SondagemTotaisRequest, lic = Depends(verificar_lice
     nif_clean = re.sub(r'[^0-9]', '', str(req.nif or "")).strip()
     if not nif_clean:
         raise HTTPException(status_code=400, detail="NIF não fornecido ou inválido.")
+    _enforce_efatura_entity_execution([nif_clean], is_upload=False)
 
     # 1. Resolver credenciais caso não venham no pedido
     sub = req.subutilizador
@@ -1369,6 +1438,11 @@ def api_sondagem_totais_lote(req: SondagemTotaisLoteRequest, lic = Depends(verif
     Sondagem em lote de múltiplas entidades (ideal para dezenas/centenas de empresas).
     Executa com concorrência adaptativa e tratamento isolado de exceções por entidade.
     """
+    if req.nifs:
+        _enforce_efatura_entity_execution([str(n) for n in req.nifs], is_upload=False)
+    else:
+        _enforce_efatura_entity_execution([], is_upload=False)
+
     # 1. Obter entidades e credenciais do PocketBase
     entidades_db = pb_client.get_entidades_com_credenciais(nifs_filtro=req.nifs)
     if not entidades_db and req.nifs:
@@ -2966,6 +3040,8 @@ def extrair_faturas(req: ExtracaoRequest, lic = Depends(verificar_licenca_ativa)
             sub = nif_raw
     else:
         req.nif = re.sub(r'[^0-9]', '', nif_raw).strip()[:9]
+
+    _enforce_efatura_entity_execution([req.nif], is_upload=False)
 
     pwd = req.password
     if not pwd or not sub:
@@ -4863,6 +4939,7 @@ def iniciar_extracao_async(req: ExtracaoRequest, lic = Depends(verificar_licenca
     """Inicia uma tarefa de extração assíncrona devolvendo imediatamente um job_id."""
     _limpar_jobs_antigos()
     print(f"\n>>> PEDIDO EXTRACAO ASYNC: NIF={req.nif}, De={req.data_inicio} Ate={req.data_fim}, Tipo={req.tipo}")
+    audit_meta = _enforce_efatura_entity_execution([req.nif], is_upload=False)
     as_buyer = req.tipo.lower() == "compras"
 
     vol_est = req.volume_estimado
@@ -4876,6 +4953,7 @@ def iniciar_extracao_async(req: ExtracaoRequest, lic = Depends(verificar_licenca
         "status": "em_progresso",
         "nif": req.nif,
         "nome_empresa": req.nome_entidade or "",
+        **audit_meta,
         "mensagem": "A iniciar processamento...",
         "volume_estimado": vol_est,
         "docs_atuais": 0,
@@ -5148,12 +5226,15 @@ def obter_matriz_anual(ano: int, tipo: str = "compras"):
                             pass
                 controlo_ano = pb_client.obter_controlo_ano(ano, tipo_str)
 
+        visible_nifs = _get_visible_nifs_set_if_restricted()
         ultimas_exec_map = pb_client.obter_mapa_ultimas_execucoes(f"efatura_{tipo_str}", ano=ano)
         for nif_raw, meses_dict in controlo_ano.items():
             if not nif_raw:
                 continue
             nif = re.sub(r'[^0-9]', '', str(nif_raw)).strip()[:9]
             if not nif:
+                continue
+            if visible_nifs is not None and nif not in visible_nifs:
                 continue
             if nif not in resultado:
                 resultado[nif] = {
@@ -5224,6 +5305,10 @@ def obter_matriz_anual(ano: int, tipo: str = "compras"):
         # Obter lista de NIFs com senhas comprovadamente rejeitadas pela AT e estados 2FA
         invalidas = pb_client.obter_mapa_senhas_invalidas()
         entidades_2fa = pb_client.obter_mapa_entidades_2fa()
+        if visible_nifs is not None:
+            ultimas_exec_map = {k: v for k, v in ultimas_exec_map.items() if k in visible_nifs}
+            invalidas = {k: v for k, v in invalidas.items() if k in visible_nifs}
+            entidades_2fa = {k: v for k, v in entidades_2fa.items() if k in visible_nifs}
 
         return {
             "status": "ok",
@@ -5739,6 +5824,7 @@ def api_consultar_faturas(
     block_resp = _enforcar_politica_teletrabalho(request, nif_acedido=nif)
     if block_resp is not None:
         return block_resp
+    _enforce_efatura_query_nif(nif)
     try:
         dados = pb_client.consultar_faturas_linhas(
             tipo=tipo,
@@ -5773,6 +5859,7 @@ def api_consultar_inconformidades(
 ):
     """Endpoint oficial para auditoria forense de inconformidades (anulações tardias de faturas)."""
     try:
+        _enforce_efatura_query_nif(nif)
         dados = pb_client.consultar_inconformidades(
             nif=nif,
             modulo=modulo,
@@ -7884,6 +7971,7 @@ def api_consultar_anuladas(
     com inconformidades forenses de anulação tardia (N -> A no CofreEstadosLedger).
     """
     try:
+        _enforce_efatura_query_nif(nif)
         f_orig = origem_filtro if origem_filtro else filtro_origem
         dados = pb_client.consultar_anuladas(
             nif=nif,
@@ -7914,9 +8002,10 @@ def api_sincronizar_anuladas_lote(req: SincronizarAnuladasLoteRequest, lic = Dep
         entidades_ui = pb_client.get_lista_entidades_ui()
         mapa_nomes = {str(e.get("nif") or "").strip(): str(e.get("nomecli") or "").strip() for e in entidades_ui}
         if not req.nifs or "TODOS" in [str(x).upper() for x in req.nifs]:
-            nifs_alvo = [str(e.get("nif") or "").strip() for e in entidades_ui if e.get("tem_credenciais_at")]
+            nifs_alvo = [str(e.get("nif") or "").strip() for e in entidades_ui if e.get("tem_credenciais_at") and e.get("pode_executar_download", True)]
         else:
             nifs_alvo = [re.sub(r"[^0-9]", "", str(n)).strip()[:9] for n in req.nifs if re.sub(r"[^0-9]", "", str(n)).strip()]
+        audit_meta = _enforce_efatura_entity_execution(nifs_alvo, is_upload=False)
 
         if req.mes and 1 <= int(req.mes) <= 12:
             ult_dia = calendar.monthrange(int(req.ano), int(req.mes))[1]
@@ -7946,6 +8035,7 @@ def api_sincronizar_anuladas_lote(req: SincronizarAnuladasLoteRequest, lic = Dep
                 "status": "em_progresso",
                 "nif": nifs_alvo[0],
                 "nome_empresa": f"{len(nifs_alvo)} entidade(s)",
+                **audit_meta,
                 "mensagem": f"A sincronizar faturas anuladas ({len(nifs_alvo)} entidade(s))...",
                 "volume_estimado": len(nifs_alvo) * 5,
                 "docs_atuais": 0,
@@ -8207,7 +8297,14 @@ def api_guardar_config_rv(req: RecibosVerdesConfigRequest):
 def api_obter_matriz_rv(ano: int, tipo: str = "compras"):
     """Retorna a matriz anual (12 meses) de Recibos Verdes e Rendas por entidade."""
     try:
-        return recibos_verdes_service.obter_matriz_anual_rv(ano=ano, tipo=tipo)
+        res = recibos_verdes_service.obter_matriz_anual_rv(ano=ano, tipo=tipo)
+        visible_nifs = _get_visible_nifs_set_if_restricted()
+        if visible_nifs is not None and isinstance(res, dict):
+            if isinstance(res.get("empresas"), dict):
+                res["empresas"] = {k: v for k, v in res["empresas"].items() if k in visible_nifs}
+            if isinstance(res.get("ultimas_execucoes"), dict):
+                res["ultimas_execucoes"] = {k: v for k, v in res["ultimas_execucoes"].items() if k in visible_nifs}
+        return res
     except Exception as e:
         LOGGER.error(f"Erro em /api/recibos-verdes/matriz/{ano}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -8230,6 +8327,7 @@ def api_consultar_documentos_rv(
 ):
     """Consulta detalhada de Recibos Verdes e Recibos de Renda com filtros e paginação."""
     try:
+        _enforce_efatura_query_nif(nif)
         return recibos_verdes_service.consultar_documentos_rv(
             tipo=tipo,
             nif=nif,
@@ -8256,6 +8354,7 @@ def api_iniciar_extracao_rv(req: RecibosVerdesExtracaoRequest, lic = Depends(ver
     nif_clean = re.sub(r"[^0-9]", "", str(req.nif or "")).strip()[:9]
     if not nif_clean:
         raise HTTPException(status_code=400, detail="NIF inválido.")
+    audit_meta = _enforce_efatura_entity_execution([nif_clean], is_upload=False)
 
     job_id = str(uuid.uuid4())
     JOBS[job_id] = {
@@ -8263,6 +8362,7 @@ def api_iniciar_extracao_rv(req: RecibosVerdesExtracaoRequest, lic = Depends(ver
         "status": "em_progresso",
         "nif": req.nif,
         "nome_empresa": req.nome_entidade or "",
+        **audit_meta,
         "mensagem": "Na fila de espera para Recibos Verdes e Rendas...",
         "volume_estimado": 15,
         "docs_atuais": 0,
@@ -8440,6 +8540,7 @@ def api_pendentes_recolher_lote(req: PendentesRecolherLoteRequest, lic = Depends
 
     if not nifs_alvo:
         raise HTTPException(status_code=400, detail="Nenhum contribuinte singular com credenciais AT disponíveis.")
+    audit_meta = _enforce_efatura_entity_execution(nifs_alvo, is_upload=False)
 
     job_id = str(uuid.uuid4())
     JOBS[job_id] = {
@@ -8447,6 +8548,7 @@ def api_pendentes_recolher_lote(req: PendentesRecolherLoteRequest, lic = Depends
         "status": "em_progresso",
         "nif": nifs_alvo[0],
         "nome_empresa": f"{len(nifs_alvo)} contribuinte(s)",
+        **audit_meta,
         "mensagem": f"A iniciar recolha de pendentes ({len(nifs_alvo)} cliente(s))...",
         "volume_estimado": len(nifs_alvo) * 30,
         "docs_atuais": 0,
@@ -8584,6 +8686,7 @@ def api_pendentes_submeter(req: PendentesSubmeterRequest, request: Request, lic 
             status_code=403,
             detail="Ambiente temporário de suporte em modo só de leitura: submissões fiscais na AT bloqueadas.",
         )
+    _enforce_efatura_entity_execution([str(n) for n in (req.nifs or [])], is_upload=not bool(req.modo_ensaio_visivel))
     _limpar_jobs_antigos()
     if iniciar_sessao_efatura is None:
         _tentar_importar_scraper()

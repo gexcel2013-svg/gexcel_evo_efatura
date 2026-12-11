@@ -63,6 +63,8 @@ interface StoredEvoSession {
   telework_expires_at?: string;
   offices?: LicensedOfficeInfo[];
   allowed_apps?: string[];
+  exec_permission?: 'READ_ONLY' | 'DOWNLOAD_ONLY' | 'FULL_EXECUTION';
+  portfolio_visibility?: 'OWN_ONLY' | 'ALL_READ_OWN_EXEC';
   token: string;
 }
 
@@ -101,6 +103,8 @@ function decodeGxtkSsoToken(rawToken: string): StoredEvoSession | null {
       allowed_apps: Array.isArray(payload.allowed_apps)
         ? (payload.allowed_apps as unknown[]).map(a => String(a).trim().toUpperCase()).filter(Boolean)
         : undefined,
+      exec_permission: (String(payload.exec_permission || '').toUpperCase() as StoredEvoSession['exec_permission']) || undefined,
+      portfolio_visibility: (String(payload.portfolio_visibility || '').toUpperCase() as StoredEvoSession['portfolio_visibility']) || undefined,
       token: clean,
     };
   } catch {
@@ -227,6 +231,8 @@ function mapEvoSessionToAppUser(u: StoredEvoSession): AppUser {
     telework_expires_at: u.telework_expires_at || '',
     centros_permitidos: u.offices?.length ? u.offices.map(o => o.officeId) : undefined,
     allowed_apps: Array.isArray(u.allowed_apps) ? u.allowed_apps : undefined,
+    exec_permission: u.exec_permission || (mappedRole === 'admin' || mappedRole === 'superadmin' ? 'FULL_EXECUTION' : undefined),
+    portfolio_visibility: u.portfolio_visibility || (mappedRole === 'admin' || mappedRole === 'superadmin' ? 'ALL_READ_OWN_EXEC' : undefined),
     created_at: new Date().toISOString(),
   };
 }
@@ -446,6 +452,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               telework_expires_at: String(data.user.telework_expires_at ?? savedEvo.telework_expires_at ?? ''),
               offices: offs.length > 0 ? offs : undefined,
               allowed_apps: allowedApps,
+              exec_permission: (String(data.user.exec_permission || savedEvo.exec_permission || '').toUpperCase() as StoredEvoSession['exec_permission']) || undefined,
+              portfolio_visibility: (String(data.user.portfolio_visibility || savedEvo.portfolio_visibility || '').toUpperCase() as StoredEvoSession['portfolio_visibility']) || undefined,
               token: savedEvo.token,
             };
             const mapped = mapEvoSessionToAppUser(refreshedSession);

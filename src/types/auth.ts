@@ -75,6 +75,9 @@ export interface PendingTransferInfo {
   expiresAt?: string;
 }
 
+export type ExecPermissionLevel = 'READ_ONLY' | 'DOWNLOAD_ONLY' | 'FULL_EXECUTION';
+export type PortfolioVisibilityMode = 'OWN_ONLY' | 'ALL_READ_OWN_EXEC';
+
 export interface AppUser {
   id: number;
   cloud_id?: string;
@@ -90,6 +93,8 @@ export interface AppUser {
   office_ids?: string[];
   centros_permitidos?: string[];
   allowed_apps?: string[];
+  exec_permission?: ExecPermissionLevel;
+  portfolio_visibility?: PortfolioVisibilityMode;
   session_context?: 'OFFICE' | 'TELEWORK';
   telework_expires_at?: string;
   telework?: UserTeleworkInfo;

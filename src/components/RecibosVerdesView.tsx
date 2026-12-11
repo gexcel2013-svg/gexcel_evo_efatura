@@ -71,6 +71,9 @@ interface Entidade {
   nomecli: string;
   tem_credenciais_at: boolean;
   subutilizador?: string;
+  pode_executar_download?: boolean;
+  pode_executar_upload?: boolean;
+  em_carteira?: boolean;
 }
 
 interface MesRVInfo {
@@ -201,7 +204,8 @@ export function RecibosVerdesView({
   }, []);
 
   // Caminhos BdsefaturaV4 (SQLite), BdsRV (XML) e Destino PDFs (fonte única: Gestor de Entidades)
-  const { token: ssoToken } = useAuth();
+  const { token: ssoToken, currentUser } = useAuth();
+  const isReadOnlyUser = currentUser?.exec_permission === 'READ_ONLY';
   const [pastaV4, setPastaV4] = useState<string>(() => obterResumoDestinosConfigurados().pastaV4);
   const [pastaBdsrv, setPastaBdsrv] = useState<string>(() => obterResumoDestinosConfigurados().pastaBdsrv);
   const [pastaPdfs, setPastaPdfs] = useState<string>(() => obterResumoDestinosConfigurados().pastaPdfs);
@@ -2091,8 +2095,9 @@ export function RecibosVerdesView({
                     type="button"
                     data-evo-guide-target="btn-iniciar"
                     onClick={iniciarExtracaoSelecionadas}
-                    disabled={selecionadas.size === 0}
-                    className="px-3.5 py-1.5 rounded-md bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white font-mono text-xs font-bold flex items-center space-x-1.5 cursor-pointer shadow-xs transition"
+                    disabled={isReadOnlyUser || selecionadas.size === 0}
+                    title={isReadOnlyUser ? 'Modo Só Leitura — extrações bloqueadas' : undefined}
+                    className="px-3.5 py-1.5 rounded-md bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 disabled:cursor-not-allowed text-white font-mono text-xs font-bold flex items-center space-x-1.5 cursor-pointer shadow-xs transition"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
                     <span>Extrair Selecionadas ({selecionadas.size})</span>
@@ -2485,8 +2490,15 @@ export function RecibosVerdesView({
                             <button
                               type="button"
                               onClick={() => iniciarExtracaoEntidade(ent)}
-                              title="Extrair Recibos Verdes e Rendas desta empresa"
-                              className="w-6 h-6 inline-flex items-center justify-center rounded bg-[#0284c7] text-white hover:bg-[#0369a1] cursor-pointer"
+                              disabled={isReadOnlyUser || ent.pode_executar_download === false}
+                              title={
+                                isReadOnlyUser
+                                  ? 'Modo Só Leitura — extrações bloqueadas'
+                                  : ent.pode_executar_download === false
+                                  ? 'Empresa fora da sua carteira de execução'
+                                  : 'Extrair Recibos Verdes e Rendas desta empresa'
+                              }
+                              className="w-6 h-6 inline-flex items-center justify-center rounded bg-[#0284c7] text-white hover:bg-[#0369a1] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                             >
                               <Play className="w-3 h-3 fill-current" />
                             </button>

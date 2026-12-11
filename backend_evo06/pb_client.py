@@ -1307,6 +1307,130 @@ def tem_entidades_workspace_evo12_ram(ws_id: Optional[str] = None) -> bool:
         return False
 
 
+def _as_bool_flag_perm(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    return str(val or "").strip().lower() in ("1", "true", "sim", "s")
+
+
+def _parse_str_list_perm(raw: Any) -> List[str]:
+    if isinstance(raw, list):
+        return [str(x).strip() for x in raw if str(x).strip()]
+    txt = str(raw or "").strip()
+    if not txt:
+        return []
+    try:
+        parsed = json.loads(txt)
+        if isinstance(parsed, list):
+            return [str(x).strip() for x in parsed if str(x).strip()]
+    except Exception:
+        pass
+    return [p.strip() for p in txt.split(",") if p.strip()]
+
+
+def _is_admin_or_dev_auth(auth_user: Optional[Dict[str, Any]]) -> bool:
+    if not auth_user:
+        return True
+    return str(auth_user.get("role") or "").strip().upper() in ("ADMIN", "DEV", "SUPERADMIN", "DEVELOPER")
+
+
+def _evaluate_entity_access(ent_dict: Dict[str, Any], auth_user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    priv_flag = _as_bool_flag_perm(ent_dict.get("privada_admin"))
+    if _is_admin_or_dev_auth(auth_user):
+        return {
+            "visible": True,
+            "can_download": True,
+            "can_upload": True,
+            "can_edit": True,
+            "is_private_admin": priv_flag,
+            "in_portfolio": True,
+        }
+    assert auth_user is not None
+    role_up = str(auth_user.get("role") or "OPERADOR").strip().upper()
+    user_keys = {
+        str(auth_user.get(k) or "").strip().lower()
+        for k in ("id", "email", "username")
+        if str(auth_user.get(k) or "").strip()
+    }
+    covered_keys = {
+        str(k).strip().lower()
+        for k in (auth_user.get("covered_user_keys") or [])
+        if str(k).strip()
+    }
+    effective_keys = user_keys | covered_keys
+    admin_keys = {
+        str(k).strip().lower()
+        for k in (auth_user.get("admin_user_keys") or [])
+        if str(k).strip()
+    }
+
+    resp = str(ent_dict.get("responsavel_user_id") or "").strip().lower()
+    suplentes = [s.lower() for s in _parse_str_list_perm(ent_dict.get("suplentes_json"))]
+    only_admin_owner = bool(resp) and (resp in admin_keys) and not any(s not in admin_keys for s in suplentes)
+    is_privada = priv_flag or only_admin_owner
+    if is_privada:
+        return {
+            "visible": False,
+            "can_download": False,
+            "can_upload": False,
+            "can_edit": False,
+            "is_private_admin": True,
+            "in_portfolio": False,
+        }
+
+    has_owner = bool(resp) or len(suplentes) > 0
+    in_portfolio = (not has_owner) or (resp in effective_keys) or any(s in effective_keys for s in suplentes)
+
+    vis_mode = str(auth_user.get("portfolio_visibility") or "OWN_ONLY").strip().upper()
+    visible = in_portfolio or (vis_mode == "ALL_READ_OWN_EXEC")
+
+    exec_perm = str(
+        auth_user.get("exec_permission")
+        or ("READ_ONLY" if role_up in ("CONSULTA", "READONLY") else "FULL_EXECUTION")
+    ).strip().upper()
+
+    can_download = visible and in_portfolio and exec_perm in ("DOWNLOAD_ONLY", "FULL_EXECUTION")
+    can_upload = visible and in_portfolio and exec_perm == "FULL_EXECUTION"
+    can_edit = visible and in_portfolio and exec_perm != "READ_ONLY"
+    return {
+        "visible": visible,
+        "can_download": can_download,
+        "can_upload": can_upload,
+        "can_edit": can_edit,
+        "is_private_admin": False,
+        "in_portfolio": in_portfolio,
+    }
+
+
+def _get_current_request_auth_user() -> Optional[Dict[str, Any]]:
+    try:
+        import workspace_context
+        return workspace_context.get_current_auth_user()
+    except Exception:
+        return None
+
+
+def avaliar_acesso_entidade(nif: str, auth_user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    u = auth_user if auth_user is not None else _get_current_request_auth_user()
+    if _is_admin_or_dev_auth(u):
+        return {
+            "visible": True,
+            "can_download": True,
+            "can_upload": True,
+            "can_edit": True,
+            "is_private_admin": False,
+            "in_portfolio": True,
+        }
+    nif_clean = re.sub(r"[^0-9]", "", str(nif or "")).strip()[:9]
+    for ent in carregar_entidades_gestor_evo12():
+        if ent.get("nif") == nif_clean:
+            return _evaluate_entity_access(ent, u)
+    # Se o NIF não está registado na carteira local, só permite a Admin ou sem dono explícito se não existir
+    return _evaluate_entity_access({}, u)
+
+
 def _carregar_entidades_db_evo12(db_path: str, por_nif: Dict[str, Dict[str, Any]], origem: str = "evo12_gestor_entidades") -> None:
     """Lê entidades_base + entidades_senhas de uma base SQLite EVO-12 para o dicionário por NIF."""
     try:
@@ -1317,13 +1441,20 @@ def _carregar_entidades_db_evo12(db_path: str, por_nif: Dict[str, Dict[str, Any]
             c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='entidades_base'")
             if not c.fetchone():
                 return
-            c.execute("""
+            eb_cols = {r[1] for r in c.execute("PRAGMA table_info(entidades_base)").fetchall()}
+            sel_resp = "eb.responsavel_user_id as responsavel_user_id" if "responsavel_user_id" in eb_cols else "'' as responsavel_user_id"
+            sel_supl = "eb.suplentes_json as suplentes_json" if "suplentes_json" in eb_cols else "'[]' as suplentes_json"
+            sel_priv = "eb.privada_admin as privada_admin" if "privada_admin" in eb_cols else "0 as privada_admin"
+            c.execute(f"""
                 SELECT eb.id as pb_id,
                        eb.idcli as cod,
                        eb.nif as nif,
                        eb.nif_cc as nif_cc,
                        eb.nomecli as nomecli,
                        eb.ativo as ativo,
+                       {sel_resp},
+                       {sel_supl},
+                       {sel_priv},
                        es.utilizador_efatura as utilizador_efatura,
                        es.password_efatura as password_efatura,
                        es.utilizador_at as utilizador_at,
@@ -1372,6 +1503,9 @@ def _carregar_entidades_db_evo12(db_path: str, por_nif: Dict[str, Dict[str, Any]
                         "password": pwd_dec,
                         "senha_invalida_at": str(r["senha_invalida_at"] or "").strip(),
                         "erro_at_detalhe": str(r["erro_at_detalhe"] or "").strip(),
+                        "responsavel_user_id": str(r["responsavel_user_id"] or "").strip(),
+                        "suplentes_json": str(r["suplentes_json"] or "[]"),
+                        "privada_admin": _as_bool_flag_perm(r["privada_admin"]),
                         "origem": origem,
                     }
     except Exception as e_pb:
@@ -1654,9 +1788,14 @@ def get_lista_entidades_ui():
     Retorna a lista de entidades para a interface do utilizador, interligada diretamente
     com o Gestor de Entidades (EVO-12 PocketBase / SafeDrive) e tCredenciais.xml.
     """
+    auth_user = _get_current_request_auth_user()
     entidades = carregar_entidades_gestor_evo12()
-    return [
-        {
+    out = []
+    for e in entidades:
+        acc = _evaluate_entity_access(e, auth_user)
+        if not acc["visible"]:
+            continue
+        out.append({
             "id": str(e["nif"]).strip(),
             "pb_id": str(e.get("pb_id") or e["nif"]).strip(),
             "cod": str(e.get("cod") or "").strip(),
@@ -1665,9 +1804,13 @@ def get_lista_entidades_ui():
             "nomecli": e["nomecli"],
             "ativo": bool(e.get("ativo", True)),
             "tem_credenciais_at": bool(e.get("password")),
-        }
-        for e in entidades
-    ]
+            "responsavel_user_id": str(e.get("responsavel_user_id") or "").strip(),
+            "privada_admin": bool(acc["is_private_admin"]),
+            "em_carteira": bool(acc["in_portfolio"]),
+            "pode_executar_download": bool(acc["can_download"]),
+            "pode_executar_upload": bool(acc["can_upload"]),
+        })
+    return out
 
 def get_credentials(nif):
     """
@@ -1705,11 +1848,15 @@ def get_entidades_com_credenciais(nifs_filtro = None) -> list:
     Obtém lista de entidades com credenciais para operações em lote.
     Lê diretamente do Gestor de Entidades (EVO-12) e tCredenciais.xml.
     """
+    auth_user = _get_current_request_auth_user()
     todas = carregar_entidades_gestor_evo12()
     resultado = []
     filtro_set = {re.sub(r'[^0-9]', '', str(n)).strip()[:9] for n in nifs_filtro if n} if nifs_filtro else None
 
     for ent in todas:
+        acc = _evaluate_entity_access(ent, auth_user)
+        if not acc["visible"]:
+            continue
         nif_val = ent["nif"]
         if filtro_set and nif_val not in filtro_set:
             continue

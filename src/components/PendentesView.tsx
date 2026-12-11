@@ -253,6 +253,8 @@ export function PendentesView({
   modoPrivacidade = false,
 }: PendentesViewProps) {
   const { currentUser, isSuperadmin } = useAuth();
+  const isReadOnlyUser = currentUser?.exec_permission === 'READ_ONLY';
+  const isUploadBlocked = isReadOnlyUser || currentUser?.exec_permission === 'DOWNLOAD_ONLY';
   const isDeveloperUser = useMemo(() => {
     if (isSuperadmin || currentUser?.is_system) return true;
     const r = String(currentUser?.role || '').trim().toUpperCase();
@@ -1129,7 +1131,14 @@ export function PendentesView({
           <button
             type="button"
             onClick={abrirModalTermo}
-            disabled={kpis.validados_por_submeter === 0 || jobEmExecucao}
+            disabled={isUploadBlocked || kpis.validados_por_submeter === 0 || jobEmExecucao}
+            title={
+              isReadOnlyUser
+                ? 'Modo Só Leitura — submissões bloqueadas'
+                : isUploadBlocked
+                ? 'Perfil Apenas Downloads — submissões na AT bloqueadas'
+                : undefined
+            }
             className="px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-mono text-xs font-bold flex items-center space-x-1.5 cursor-pointer shadow-xs"
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -1448,7 +1457,9 @@ export function PendentesView({
                   type="button"
                   data-evo-guide-target="btn-iniciar"
                   onClick={iniciarRecolhaEmBloco}
-                  className="px-3.5 py-1 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white font-mono text-xs font-bold flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                  disabled={isReadOnlyUser}
+                  title={isReadOnlyUser ? 'Modo Só Leitura — recolhas bloqueadas' : undefined}
+                  className="px-3.5 py-1 rounded-md bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-40 disabled:cursor-not-allowed text-white font-mono text-xs font-bold flex items-center space-x-1.5 cursor-pointer shadow-xs"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>Recolher e Pré-Classificar</span>
