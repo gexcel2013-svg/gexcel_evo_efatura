@@ -9,6 +9,7 @@ import {
   ChevronRight, 
   Sun, 
   Moon, 
+  MousePointer2,
   ShieldCheck, 
   CheckSquare,
   ZoomIn,
@@ -32,6 +33,7 @@ import { getMotorSource, type MotorSourceType } from '../lib/apiBridge';
 import { getEvoSubdomainUrl } from '../lib/evoCrossAppBridge';
 import { EvoVersionWatchBadge } from './EvoVersionWatchBadge';
 import { APP_BUILD, APP_CHANNEL, APP_VERSION } from '../lib/version';
+import { useEvoVirtualPointer } from './EvoVirtualPointer';
 
 interface SidebarProps {
   activeTab: string;
@@ -98,6 +100,7 @@ export function Sidebar({
   }, []);
 
   const { currentUser, token, logout } = useAuth();
+  const { active: virtualPointerActive, toggle: toggleVirtualPointer } = useEvoVirtualPointer();
   const toggleCollapsed = () => setCollapsed(prev => !prev);
 
   const basePainelUrl = getEvoSubdomainUrl('painel');
@@ -719,6 +722,24 @@ export function Sidebar({
             }`}
           >
             {modoPrivacidade ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleVirtualPointer}
+            aria-pressed={virtualPointerActive}
+            title={
+              virtualPointerActive
+                ? 'Desligar Modo Ponteiro (Alt + P)'
+                : 'Ligar Modo Ponteiro (Alt + P) — ponteiro visível em partilha de ecrã'
+            }
+            className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+              virtualPointerActive
+                ? 'border-amber-500 bg-amber-100 dark:bg-[#2a1d06] text-amber-900 dark:text-amber-200'
+                : 'border-slate-300 dark:border-[#253a52] bg-slate-50 dark:bg-[#132233] text-slate-700 dark:text-slate-300 hover:text-foreground'
+            }`}
+          >
+            <MousePointer2 className="w-4 h-4" />
           </button>
 
           <button
