@@ -24,18 +24,24 @@ export function TableSearchInput({
   return (
     <div
       title={title}
-      className={`relative flex items-center bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] focus-within:border-[#0284c7] rounded h-7 px-2 gap-1.5 transition-colors ${className}`}
+      className={`relative flex items-center bg-white dark:bg-[#15181f] border-[1.5px] border-sky-500/80 dark:border-sky-500/75 focus-within:border-[#0284c7] dark:focus-within:border-sky-400 focus-within:ring-2 focus-within:ring-sky-500/25 shadow-xs rounded-lg h-8 px-2.5 gap-1.5 transition-colors ${className}`}
     >
-      <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+      <Search className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400 shrink-0" />
       <input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && hasValue) {
+            e.stopPropagation();
+            onChange('');
+          }
+        }}
         placeholder={placeholder}
         className="w-full min-w-0 bg-transparent text-xs font-mono text-foreground placeholder:text-slate-500 dark:placeholder:text-slate-400 outline-hidden"
       />
       {hasValue && typeof count === 'number' && typeof total === 'number' && (
-        <span className="text-[10px] font-mono font-semibold text-[#0284c7] dark:text-sky-400 tabular-nums shrink-0">
+        <span className="text-[10.5px] font-mono font-bold text-[#0369a1] dark:text-sky-300 bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-700 px-1.5 py-0.5 rounded tabular-nums shrink-0 leading-none">
           {count}/{total}
         </span>
       )}
@@ -43,10 +49,10 @@ export function TableSearchInput({
         <button
           type="button"
           onClick={() => onChange('')}
-          title="Limpar pesquisa"
-          className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-[#1a2c40] text-slate-500 dark:text-slate-400 hover:text-foreground cursor-pointer shrink-0"
+          title="Limpar pesquisa (Esc)"
+          className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-[#293140] text-slate-500 dark:text-slate-400 hover:text-foreground cursor-pointer shrink-0"
         >
-          <X className="w-3 h-3" />
+          <X className="w-3.5 h-3.5" />
         </button>
       )}
     </div>

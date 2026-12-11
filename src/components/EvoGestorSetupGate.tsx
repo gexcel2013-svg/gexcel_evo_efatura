@@ -86,9 +86,9 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
     <div className="min-h-screen bg-background text-foreground relative flex flex-col justify-between overflow-hidden font-sans select-none">
       <div className="workspace-ledger absolute inset-0 pointer-events-none" />
 
-      <header className="h-14 flex items-center justify-between px-6 relative z-10 border-b border-border bg-white dark:bg-[#0c1520]">
+      <header className="h-14 flex items-center justify-between px-6 relative z-10 border-b border-border bg-white dark:bg-[#222733]">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-[#0a1929] font-mono text-[11px] font-bold text-primary">
+          <span className="flex h-7 w-7 items-center justify-center rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-[#102d40] font-mono text-[11px] font-bold text-primary">
             GE
           </span>
           <span className="font-mono text-xs font-semibold tracking-tight text-foreground">
@@ -97,21 +97,21 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5">
-          <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-md border border-border bg-slate-50 dark:bg-[#081019] font-mono text-[11px] text-slate-700 dark:text-slate-300">
+          <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-md border border-border bg-slate-50 dark:bg-[#15181f] font-mono text-[11px] text-slate-700 dark:text-slate-300">
             {userEmail || userName}
           </span>
           <button
             type="button"
             onClick={onToggleTheme}
             title="Alternar tema Claro / Escuro"
-            className="h-8 w-8 rounded-lg border border-border bg-white dark:bg-[#0c1520] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-foreground cursor-pointer"
+            className="h-8 w-8 rounded-lg border border-border bg-white dark:bg-[#222733] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-foreground cursor-pointer"
           >
             {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
           </button>
           <button
             type="button"
             onClick={onLogout}
-            className="h-8 px-3 rounded-lg border border-border bg-white dark:bg-[#0c1520] hover:border-rose-400 text-slate-700 dark:text-slate-200 text-xs font-mono flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="h-8 px-3 rounded-lg border border-border bg-white dark:bg-[#222733] hover:border-rose-400 text-slate-700 dark:text-slate-200 text-xs font-mono flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <LogOut size={13} />
             <span>Terminar Sessão</span>
@@ -120,7 +120,7 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 relative z-10 py-8">
-        <div className="w-full max-w-[520px] bg-white dark:bg-[#0c1520] border border-border rounded-xl p-7 shadow-2xl relative before:absolute before:left-0 before:top-6 before:h-5 before:w-0.5 before:bg-primary">
+        <div className="w-full max-w-[520px] bg-white dark:bg-[#222733] border border-border rounded-xl p-7 shadow-2xl relative before:absolute before:left-0 before:top-6 before:h-5 before:w-0.5 before:bg-primary">
           <div className="mb-5">
             <div className="flex items-center gap-1.5 font-mono text-[10px] text-primary uppercase tracking-[0.14em] mb-1">
               <ShieldCheck size={12} />
@@ -130,7 +130,7 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
                   : "CONFIGURAÇÃO INICIAL OBRIGATÓRIA · EVO-06"}
               </span>
             </div>
-            <h1 className="font-display text-2xl font-light tracking-tight text-foreground">
+            <h1 className="font-display text-2xl font-medium tracking-tight text-foreground">
               {isReconnect
                 ? "Ligar ao Escritório Configurado"
                 : "Configuração Inicial no Gestor de Entidades"}
@@ -142,13 +142,13 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
             </p>
           </div>
 
-          <div className="mb-5 p-3.5 rounded-lg bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-700 space-y-2 text-xs">
+          <div className="mb-5 p-3.5 rounded-lg bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-700 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-sky-950 dark:text-sky-100 flex items-center gap-1.5">
                 <Building2 size={14} className="text-[#0284c7] dark:text-[#38bdf8] shrink-0" />
                 <span>{officeName || "Escritório Principal"}</span>
               </span>
-              <span className="font-mono text-[10.5px] px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-sky-200 dark:border-sky-800 text-slate-800 dark:text-slate-200">
+              <span className="font-mono text-[10.5px] px-2 py-0.5 rounded bg-white dark:bg-[#222733] border border-sky-200 dark:border-sky-800 text-slate-800 dark:text-slate-200">
                 {pastaDisplay || "C:\\Dados_evoGex"}
               </span>
             </div>
@@ -158,8 +158,8 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
             <div
               className={`p-3 rounded-lg border text-xs space-y-1 ${
                 officeConfirmed
-                  ? "bg-emerald-50 dark:bg-[#091e1a] border-emerald-400 dark:border-emerald-700"
-                  : "bg-amber-50 dark:bg-[#241a08] border-amber-300 dark:border-amber-700"
+                  ? "bg-emerald-50 dark:bg-[#102e26] border-emerald-400 dark:border-emerald-700"
+                  : "bg-amber-50 dark:bg-[#352811] border-amber-300 dark:border-amber-700"
               }`}
             >
               <div className="flex items-center justify-between">
@@ -190,8 +190,8 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
             <div
               className={`p-3 rounded-lg border text-xs space-y-1 ${
                 entidadesTotal > 0
-                  ? "bg-emerald-50 dark:bg-[#091e1a] border-emerald-400 dark:border-emerald-700"
-                  : "bg-amber-50 dark:bg-[#241a08] border-amber-300 dark:border-amber-700"
+                  ? "bg-emerald-50 dark:bg-[#102e26] border-emerald-400 dark:border-emerald-700"
+                  : "bg-amber-50 dark:bg-[#352811] border-amber-300 dark:border-amber-700"
               }`}
             >
               <div className="flex items-center justify-between">
@@ -223,7 +223,7 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
           </div>
 
           {errorMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-[#2a1218] border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs flex items-center gap-2">
+            <div className="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-[#3b191f] border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs flex items-center gap-2">
               <ShieldAlert size={15} className="shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -248,7 +248,7 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={onOpenGestor}
-                  className="w-full py-2 px-4 rounded-lg border border-border bg-white dark:bg-[#0c1520] hover:bg-slate-50 dark:hover:bg-[#132233] text-slate-700 dark:text-slate-200 font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full py-2 px-4 rounded-lg border border-border bg-white dark:bg-[#222733] hover:bg-slate-50 dark:hover:bg-[#293140] text-slate-700 dark:text-slate-200 font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <span>Abrir Gestor de Entidades</span>
                 </button>
@@ -268,7 +268,7 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleRecheck()}
-                  className="w-full py-2 px-4 rounded-lg border border-border bg-white dark:bg-[#0c1520] hover:bg-slate-50 dark:hover:bg-[#132233] text-slate-700 dark:text-slate-200 font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full py-2 px-4 rounded-lg border border-border bg-white dark:bg-[#222733] hover:bg-slate-50 dark:hover:bg-[#293140] text-slate-700 dark:text-slate-200 font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw size={13} className={busy ? "animate-spin" : ""} />
                   <span>{busy ? "A verificar..." : "Voltar a Verificar"}</span>
@@ -289,7 +289,7 @@ export const EvoGestorSetupGate: React.FC<EvoGestorSetupGateProps> = ({
         </div>
       </main>
 
-      <footer className="h-10 px-6 flex items-center justify-between text-[10px] font-mono text-slate-600 dark:text-slate-400 border-t border-border bg-white dark:bg-[#0c1520] relative z-10">
+      <footer className="h-10 px-6 flex items-center justify-between text-[10px] font-mono text-slate-600 dark:text-slate-400 border-t border-border bg-white dark:bg-[#222733] relative z-10">
         <span>Ecossistema Gexcel EVO · Zero-Storage Cloud</span>
         <span>Proteção Perimetral Ativa</span>
       </footer>

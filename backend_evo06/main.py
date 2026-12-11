@@ -1237,18 +1237,52 @@ async def api_ligar_motor():
     """Confirma prontidão do motor e-Fatura."""
     return await read_root()
 
+class EntidadesEstadoAtivoRequest(BaseModel):
+    nifs: List[str]
+    ativo: bool
+
+
 @app.get("/api/entidades")
-def api_obter_entidades():
+def api_obter_entidades(incluir_inativas: bool = Query(default=False)):
     """
     Devolve a lista de entidades disponíveis para a interface.
     Lê diretamente de tCredenciais.xml via legado_bridge (ou fallback SQLite).
     """
-    entidades = pb_client.get_lista_entidades_ui()
+    entidades = pb_client.get_lista_entidades_ui(incluir_inativas=incluir_inativas)
     return {
         "status": "ok",
         "assinatura": "API Importador e-Fatura Gexcel",
         "total": len(entidades),
         "entidades": entidades
+    }
+
+
+@app.post("/api/entidades/estado-ativo")
+def api_definir_estado_ativo_entidades(req: EntidadesEstadoAtivoRequest):
+    """Ativa ou desativa entidades diretamente na vista operacional e persiste no Gestor/controlo."""
+    auth_user = workspace_context.get_current_auth_user()
+    if auth_user and str(auth_user.get("exec_permission") or "").strip().upper() == "READ_ONLY":
+        raise HTTPException(status_code=403, detail="Utilizador em Modo Só Leitura — alteração de estado bloqueada.")
+
+    nifs_autorizados: List[str] = []
+    for nif_raw in req.nifs or []:
+        nif_clean = re.sub(r"[^0-9]", "", str(nif_raw or ""))[:9]
+        if len(nif_clean) != 9:
+            continue
+        if auth_user and not pb_client._is_admin_or_dev_auth(auth_user):
+            acc = pb_client.avaliar_acesso_entidade(nif_clean, auth_user)
+            if not acc.get("visible") or not acc.get("can_edit"):
+                continue
+        nifs_autorizados.append(nif_clean)
+
+    if not nifs_autorizados:
+        raise HTTPException(status_code=403, detail="Sem permissão ou nenhuma entidade válida indicada.")
+
+    res = pb_client.definir_estado_ativo_entidades(nifs_autorizados, bool(req.ativo))
+    return {
+        "status": "ok",
+        "assinatura": "API Importador e-Fatura Gexcel",
+        **res,
     }
 
 @app.get("/api/licenca/estado")
@@ -5815,6 +5849,7 @@ def api_consultar_faturas(
     data_fim: str = "",
     pesquisa: str = "",
     taxa: Optional[float] = None,
+    taxas: str = "",
     limite: int = 250,
     offset: int = 0,
     ordenar_por: str = "data_emissao",
@@ -5833,6 +5868,7 @@ def api_consultar_faturas(
             data_fim=data_fim,
             pesquisa=pesquisa,
             taxa=taxa,
+            taxas=taxas,
             limite=limite,
             offset=offset,
             ordenar_por=ordenar_por,

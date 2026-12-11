@@ -65,7 +65,7 @@ export function LoginModal({ onClose }: LoginModalProps) {
             <UserCheck className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-base font-display font-light text-foreground tracking-tight">
+            <h2 className="text-base font-display font-medium text-foreground tracking-tight">
               Autenticação de Operador
             </h2>
             <p className="text-[11px] font-mono text-muted-foreground">

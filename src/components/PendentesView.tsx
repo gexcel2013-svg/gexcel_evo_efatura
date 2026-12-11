@@ -12,7 +12,6 @@ import {
   Play,
   Square,
   RotateCcw,
-  Search,
   X,
   Check,
   CheckCircle2,
@@ -41,6 +40,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { AssistenteImportacaoPanel } from './AssistenteImportacaoPanel';
+import { TableSearchInput } from './ui/TableSearchInput';
+import { useTableBulkSelection } from '../lib/useTableBulkSelection';
 import {
   isWindowsPath,
   obterResumoDestinosConfigurados,
@@ -218,31 +219,31 @@ const TEXTO_TERMO_PADRAO =
 const ORIGEM_LABEL: Record<string, { label: string; cls: string }> = {
   manual: {
     label: 'Manual',
-    cls: 'bg-sky-50 dark:bg-[#0a1929] border-sky-300 dark:border-sky-700 text-[#0284c7] dark:text-sky-300',
+    cls: 'bg-sky-50 dark:bg-[#102d40] border-sky-300 dark:border-sky-700 text-[#0284c7] dark:text-sky-300',
   },
   tudo_fora: {
     label: 'Tudo Fora',
-    cls: 'bg-slate-100 dark:bg-[#132233] border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200',
+    cls: 'bg-slate-100 dark:bg-[#293140] border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200',
   },
   historico_ano_atual: {
     label: 'Hist. Atual',
-    cls: 'bg-emerald-50 dark:bg-[#091e1a] border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300',
+    cls: 'bg-emerald-50 dark:bg-[#102e26] border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300',
   },
   historico_ano_anterior: {
     label: 'Hist. Ant.',
-    cls: 'bg-teal-50 dark:bg-[#091f20] border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-300',
+    cls: 'bg-teal-50 dark:bg-[#102e26] border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-300',
   },
   palavra_chave: {
     label: 'Palavra-Chave',
-    cls: 'bg-indigo-50 dark:bg-[#131936] border-indigo-300 dark:border-indigo-700 text-indigo-800 dark:text-indigo-300',
+    cls: 'bg-indigo-50 dark:bg-[#1f2436] border-indigo-300 dark:border-indigo-700 text-indigo-800 dark:text-indigo-300',
   },
   at_origem: {
     label: 'AT Origem',
-    cls: 'bg-slate-100 dark:bg-[#132233] border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300',
+    cls: 'bg-slate-100 dark:bg-[#293140] border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300',
   },
   regra_setor_pessoal: {
     label: 'Setor Pessoal',
-    cls: 'bg-slate-100 dark:bg-[#132233] border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200',
+    cls: 'bg-slate-100 dark:bg-[#293140] border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200',
   },
 };
 
@@ -589,6 +590,20 @@ export function PendentesView({
         (e.cod || '').toLowerCase().includes(q)
     );
   }, [entidades, pesquisaClienteModal]);
+
+  const orderedDocChaves = useMemo(() => documentos.map(d => d.chave_linha), [documentos]);
+  const bulkDocsSelection = useTableBulkSelection({
+    orderedIds: orderedDocChaves,
+    selectedIds: chavesMarcadas,
+    setSelectedIds: setChavesMarcadas,
+  });
+
+  const orderedClientNifs = useMemo(() => entidadesFiltradasSeletor.map(e => e.nif), [entidadesFiltradasSeletor]);
+  const bulkClientsSelection = useTableBulkSelection({
+    orderedIds: orderedClientNifs,
+    selectedIds: nifsSelecionados,
+    setSelectedIds: setNifsSelecionados,
+  });
 
   const documentoAtivo = useMemo(
     () => documentos.find(d => d.chave_linha === chaveAtiva) || documentos[0] || null,
@@ -1058,15 +1073,6 @@ export function PendentesView({
     }
   };
 
-  const toggleLinhaMarcada = (chave: string) => {
-    setChavesMarcadas(prev => {
-      const next = new Set(prev);
-      if (next.has(chave)) next.delete(chave);
-      else next.add(chave);
-      return next;
-    });
-  };
-
   const toggleTodasLinhasVisiveis = () => {
     if (documentos.length === 0) return;
     const todasMarcadas = documentos.every(d => chavesMarcadas.has(d.chave_linha));
@@ -1102,10 +1108,10 @@ export function PendentesView({
             </span>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           </div>
-          <h1 className="text-xl text-foreground font-display font-light tracking-tight flex items-center flex-wrap gap-2 mt-0.5">
+          <h1 className="text-xl text-foreground font-display font-medium tracking-tight flex items-center flex-wrap gap-2 mt-0.5">
             <CheckSquare className="w-5 h-5 text-[#0284c7] dark:text-sky-400 shrink-0" />
             <span>Classificação de Documentos Pendentes</span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-white dark:bg-[#0c1520] text-[#0284c7] dark:text-sky-300 border border-[#0284c7] dark:border-sky-700">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-white dark:bg-[#222733] text-[#0284c7] dark:text-sky-300 border border-[#0284c7] dark:border-sky-700">
               <Calendar className="w-3.5 h-3.5" />
               Exercício {anoAtivo}
             </span>
@@ -1118,7 +1124,7 @@ export function PendentesView({
             onClick={() => (assistenteAberto ? fecharAssistente() : abrirAssistente())}
             className={`px-3 py-1.5 rounded-md border font-mono text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-xs ${
               assistenteAberto
-                ? 'bg-sky-50 dark:bg-[#0a1929] border-[#0284c7] text-[#0284c7] dark:text-sky-300'
+                ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7] text-[#0284c7] dark:text-sky-300'
                 : 'bg-[#0284c7] hover:bg-[#0369a1] border-[#0284c7] text-white'
             }`}
             title="Abrir ou ocultar o Assistente Passo a Passo sincronizado com a interface"
@@ -1149,7 +1155,7 @@ export function PendentesView({
           <button
             type="button"
             onClick={() => Promise.all([carregarEntidades(), carregarDocumentos()])}
-            className="px-2.5 py-1.5 rounded-md bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] hover:bg-slate-100 dark:hover:bg-[#13202e] text-xs font-mono font-semibold text-foreground flex items-center space-x-1.5 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-md bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] hover:bg-slate-100 dark:hover:bg-[#1f242f] text-xs font-mono font-semibold text-foreground flex items-center space-x-1.5 cursor-pointer"
             title="Recarregar dados"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${carregando ? 'animate-spin text-[#0284c7]' : ''}`} />
@@ -1162,21 +1168,21 @@ export function PendentesView({
       <div className="flex flex-col lg:flex-row gap-3 flex-1 min-h-0">
         <div className="flex-1 flex flex-col gap-2 min-w-0 min-h-0">
           {/* Barra Operacional Sincronizada em 4 Zonas */}
-          <div className="bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 shrink-0">
             {/* Zona 1: Destino dos Dados */}
             <div
               data-evo-guide-target="zona-1"
               onClick={() => assistenteAberto && setPassoAssistente(1)}
               className={`flex items-center space-x-2 px-2.5 py-1.5 rounded border text-xs font-mono transition ${
                 assistenteAberto && passoAssistente === 1
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span
                   className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
-                    passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                    passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   ① Destino
@@ -1217,14 +1223,14 @@ export function PendentesView({
               onClick={() => assistenteAberto && setPassoAssistente(2)}
               className={`flex flex-wrap items-center gap-2 px-2 py-1 rounded border transition ${
                 assistenteAberto && passoAssistente === 2
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span
                   className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                    passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                    passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   ② Empresas
@@ -1235,7 +1241,7 @@ export function PendentesView({
                 <button
                   type="button"
                   onClick={() => setSeletorClientesAberto(prev => !prev)}
-                  className="px-3 py-1 rounded-md bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] hover:border-[#0284c7] text-xs font-mono font-semibold text-foreground flex items-center space-x-2 cursor-pointer"
+                  className="px-3 py-1 rounded-md bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] hover:border-[#0284c7] text-xs font-mono font-semibold text-foreground flex items-center space-x-2 cursor-pointer"
                 >
                   <Users className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
                   <span>
@@ -1249,8 +1255,8 @@ export function PendentesView({
                 </button>
 
                 {seletorClientesAberto && (
-                  <div className="absolute left-0 sm:right-0 sm:left-auto mt-1.5 w-[390px] sm:w-[460px] max-w-[95vw] bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-lg shadow-2xl z-50 flex flex-col overflow-hidden">
-                    <div className="p-2.5 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#101c2b] space-y-2">
+                  <div className="absolute left-0 sm:right-0 sm:left-auto mt-1.5 w-[390px] sm:w-[460px] max-w-[95vw] bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-lg shadow-2xl z-50 flex flex-col overflow-hidden">
+                    <div className="p-2.5 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#1b2029] space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                           Contribuintes Singulares ({entidades.length})
@@ -1264,36 +1270,34 @@ export function PendentesView({
                                 new Set(entidades.filter(e => e.tem_credenciais_at).map(e => e.nif))
                               );
                             }}
-                            className="px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] text-[10px] font-mono font-semibold text-[#0284c7] dark:text-sky-400 cursor-pointer"
+                            className="px-2 py-0.5 rounded bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] text-[10px] font-mono font-semibold text-[#0284c7] dark:text-sky-400 cursor-pointer"
                           >
                             Todos c/ Senha
                           </button>
                           <button
                             type="button"
                             onClick={selecionarTodasEntidades}
-                            className="px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                            className="px-2 py-0.5 rounded bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
                           >
                             Todas
                           </button>
                           <button
                             type="button"
                             onClick={limparSelecaoEntidades}
-                            className="px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"
+                            className="px-2 py-0.5 rounded bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"
                           >
                             Limpar
                           </button>
                         </div>
                       </div>
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
-                        <input
-                          type="text"
-                          value={pesquisaClienteModal}
-                          onChange={e => setPesquisaClienteModal(e.target.value)}
-                          placeholder="Pesquisar nome ou NIF..."
-                          className="w-full pl-8 pr-3 py-1.5 text-xs font-mono bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded text-foreground"
-                        />
-                      </div>
+                      <TableSearchInput
+                        value={pesquisaClienteModal}
+                        onChange={setPesquisaClienteModal}
+                        placeholder="Pesquisar nome ou NIF..."
+                        count={entidadesFiltradasSeletor.length}
+                        total={entidades.length}
+                        className="w-full"
+                      />
                       <label className="flex items-center space-x-2 text-[11px] font-mono text-slate-700 dark:text-slate-300 cursor-pointer">
                         <input
                           type="checkbox"
@@ -1305,7 +1309,7 @@ export function PendentesView({
                       </label>
                     </div>
 
-                    <div className="max-h-72 overflow-y-auto divide-y divide-[#d7e0ea] dark:divide-[#222f3e]">
+                    <div className="max-h-72 overflow-y-auto divide-y divide-[#d7e0ea] dark:divide-[#313b4c]">
                       {entidadesFiltradasSeletor.length === 0 ? (
                         <div className="p-4 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
                           Nenhum contribuinte singular encontrado.
@@ -1316,16 +1320,35 @@ export function PendentesView({
                           return (
                             <div
                               key={ent.nif}
-                              className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-slate-50 dark:hover:bg-[#13202e]"
+                              onMouseEnter={() => bulkClientsSelection.handleDragEnter(ent.nif)}
+                              className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-slate-50 dark:hover:bg-[#1f242f]"
                             >
-                              <label className="flex items-center space-x-2.5 min-w-0 flex-1 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={marcado}
-                                  onChange={() => toggleClienteSelecionado(ent.nif)}
-                                  className="rounded border-slate-400 shrink-0"
-                                />
-                                <div className="min-w-0">
+                              <div className="flex items-center space-x-2.5 min-w-0 flex-1">
+                                <span
+                                  onMouseDown={e => {
+                                    setNenhumSelecionadoManual(false);
+                                    bulkClientsSelection.handleDragStart(ent.nif, e);
+                                  }}
+                                  className="inline-flex items-center shrink-0"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={marcado}
+                                    onChange={() => {}}
+                                    onClick={e => {
+                                      setNenhumSelecionadoManual(false);
+                                      bulkClientsSelection.handleItemClick(ent.nif, e);
+                                    }}
+                                    className="rounded border-slate-400 shrink-0 cursor-pointer"
+                                  />
+                                </span>
+                                <div
+                                  onClick={e => {
+                                    setNenhumSelecionadoManual(false);
+                                    bulkClientsSelection.handleItemClick(ent.nif, e);
+                                  }}
+                                  className="min-w-0 flex-1 cursor-pointer"
+                                >
                                   <div className="text-xs font-sans font-medium text-foreground truncate">
                                     {ofuscarNome(ent.nomecli, ent.nif)}
                                   </div>
@@ -1341,15 +1364,15 @@ export function PendentesView({
                                     )}
                                   </div>
                                 </div>
-                              </label>
+                              </div>
                               <button
                                 type="button"
                                 onClick={() => toggleModoTudoFora([ent.nif], !ent.modo_tudo_fora)}
                                 title="Alternar modo Tudo Fora para este contribuinte"
                                 className={`px-2 py-0.5 rounded border text-[10px] font-mono font-semibold shrink-0 cursor-pointer ${
                                   ent.modo_tudo_fora
-                                    ? 'bg-amber-100 dark:bg-[#241a08] border-amber-500 text-amber-900 dark:text-amber-300'
-                                    : 'bg-white dark:bg-[#0c1520] border-[#d7e0ea] dark:border-[#222f3e] text-slate-600 dark:text-slate-300'
+                                    ? 'bg-amber-100 dark:bg-[#352811] border-amber-500 text-amber-900 dark:text-amber-300'
+                                    : 'bg-white dark:bg-[#222733] border-[#d7e0ea] dark:border-[#313b4c] text-slate-600 dark:text-slate-300'
                                 }`}
                               >
                                 {ent.modo_tudo_fora ? 'Tudo Fora ON' : 'Tudo Fora'}
@@ -1370,25 +1393,25 @@ export function PendentesView({
               onClick={() => assistenteAberto && setPassoAssistente(3)}
               className={`flex items-center gap-1.5 px-2 py-1 rounded border transition ${
                 assistenteAberto && passoAssistente === 3
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span
                   className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                    passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                    passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   ③ Período
                 </span>
               )}
-              <div data-evo-guide-target="ano-selector" className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] border border-[#0284c7] dark:border-sky-600 rounded px-1.5 py-0.5">
+              <div data-evo-guide-target="ano-selector" className="flex items-center space-x-1 bg-white dark:bg-[#222733] border border-[#0284c7] dark:border-sky-600 rounded px-1.5 py-0.5">
                 <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400 shrink-0" />
                 <button
                   type="button"
                   onClick={() => atualizarAno(anoAtivo - 1)}
-                  className="p-0.5 hover:bg-sky-100 dark:hover:bg-[#14304d] rounded text-foreground cursor-pointer"
+                  className="p-0.5 hover:bg-sky-100 dark:hover:bg-[#153a52] rounded text-foreground cursor-pointer"
                   title="Exercício Anterior"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -1403,7 +1426,7 @@ export function PendentesView({
                   className={`p-0.5 rounded ${
                     anoAtivo >= anoAtual
                       ? 'opacity-25 cursor-not-allowed text-slate-400'
-                      : 'hover:bg-sky-100 dark:hover:bg-[#14304d] text-foreground cursor-pointer'
+                      : 'hover:bg-sky-100 dark:hover:bg-[#153a52] text-foreground cursor-pointer'
                   }`}
                   title="Exercício Seguinte"
                 >
@@ -1418,14 +1441,14 @@ export function PendentesView({
               onClick={() => assistenteAberto && setPassoAssistente(4)}
               className={`flex flex-wrap items-center gap-2 px-2 py-1 rounded border transition ${
                 assistenteAberto && passoAssistente === 4
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span
                   className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                    passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                    passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   ④ Iniciar
@@ -1436,7 +1459,7 @@ export function PendentesView({
                 type="button"
                 data-evo-guide-target="btn-opcoes"
                 onClick={() => setModalPalavrasAberto(true)}
-                className="px-2.5 py-1 rounded-md bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] hover:border-[#0284c7] text-xs font-mono font-semibold text-foreground flex items-center space-x-1.5 cursor-pointer"
+                className="px-2.5 py-1 rounded-md bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] hover:border-[#0284c7] text-xs font-mono font-semibold text-foreground flex items-center space-x-1.5 cursor-pointer"
               >
                 <Tags className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
                 <span>Palavras-Chave ({palavrasChave.length})</span>
@@ -1470,7 +1493,7 @@ export function PendentesView({
 
           {/* Barra de Progresso de Job em Curso ou Banner de Aviso */}
       {jobAtivo && ['em_progresso', 'iniciado'].includes(jobAtivo.status) && (
-        <div className="bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] dark:border-sky-700 rounded-md px-3.5 py-2 shrink-0 space-y-1.5">
+        <div className="bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] dark:border-sky-700 rounded-md px-3.5 py-2 shrink-0 space-y-1.5">
           <div className="flex items-center justify-between text-xs font-mono">
             <div className="flex items-center space-x-2 text-slate-900 dark:text-slate-100 font-semibold">
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0284c7] dark:text-sky-400" />
@@ -1480,7 +1503,7 @@ export function PendentesView({
               {jobAtivo.percentagem}%
             </span>
           </div>
-          <div className="w-full h-1.5 bg-slate-200 dark:bg-[#132233] rounded-full overflow-hidden">
+          <div className="w-full h-1.5 bg-slate-200 dark:bg-[#293140] rounded-full overflow-hidden">
             <div
               className="h-full bg-[#0284c7] dark:bg-sky-400 transition-all duration-300"
               style={{ width: `${Math.max(3, Math.min(100, jobAtivo.percentagem))}%` }}
@@ -1493,10 +1516,10 @@ export function PendentesView({
         <div
           className={`px-3 py-2 rounded-md border text-xs font-mono flex items-center justify-between shrink-0 ${
             bannerInfo.tipo === 'erro'
-              ? 'bg-[#fef2f2] dark:bg-[#260e12] border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+              ? 'bg-[#fef2f2] dark:bg-[#3b191f] border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
               : bannerInfo.tipo === 'ok'
-                ? 'bg-[#f0fdf4] dark:bg-[#091e1a] border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                : 'bg-[#f0f9ff] dark:bg-[#0a1929] border-sky-300 dark:border-sky-800 text-slate-900 dark:text-sky-200'
+                ? 'bg-[#f0fdf4] dark:bg-[#102e26] border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                : 'bg-[#f0f9ff] dark:bg-[#102d40] border-sky-300 dark:border-sky-800 text-slate-900 dark:text-sky-200'
           }`}
         >
           <span>{bannerInfo.texto}</span>
@@ -1514,7 +1537,7 @@ export function PendentesView({
             titulo: 'Total Pendentes',
             valor: kpis.total_pendentes,
             sub: `${formatarMoeda(kpis.valor_total_pendente)} €`,
-            cardCls: 'bg-white dark:bg-[#0c1520] border-[#d7e0ea] dark:border-[#222f3e]',
+            cardCls: 'bg-white dark:bg-[#222733] border-[#d7e0ea] dark:border-[#313b4c]',
             valCls: 'text-slate-900 dark:text-white',
           },
           {
@@ -1522,7 +1545,7 @@ export function PendentesView({
             titulo: 'Por Preencher',
             valor: kpis.por_preencher,
             sub: 'Sem setor ou âmbito',
-            cardCls: 'bg-[#fffbeb] dark:bg-[#241a08] border-amber-300 dark:border-amber-800',
+            cardCls: 'bg-[#fffbeb] dark:bg-[#352811] border-amber-300 dark:border-amber-800',
             valCls: 'text-amber-800 dark:text-amber-300',
           },
           {
@@ -1530,7 +1553,7 @@ export function PendentesView({
             titulo: 'Histórico Dividido %',
             valor: kpis.duvidosos,
             sub: 'Fornecedor c/ misto',
-            cardCls: 'bg-[#fffbeb] dark:bg-[#241a08] border-amber-300 dark:border-amber-800',
+            cardCls: 'bg-[#fffbeb] dark:bg-[#352811] border-amber-300 dark:border-amber-800',
             valCls: 'text-amber-900 dark:text-amber-200',
           },
           {
@@ -1538,7 +1561,7 @@ export function PendentesView({
             titulo: 'Por Validar',
             valor: kpis.por_validar,
             sub: 'Aguarda aprovação',
-            cardCls: 'bg-[#f0f9ff] dark:bg-[#0a1929] border-sky-300 dark:border-sky-800',
+            cardCls: 'bg-[#f0f9ff] dark:bg-[#102d40] border-sky-300 dark:border-sky-800',
             valCls: 'text-[#0284c7] dark:text-sky-300',
           },
           {
@@ -1546,7 +1569,7 @@ export function PendentesView({
             titulo: 'Validados Prontos',
             valor: kpis.validados_por_submeter,
             sub: `Submetidos: ${kpis.submetidos}${kpis.erros > 0 ? ` · Erros: ${kpis.erros}` : ''}`,
-            cardCls: 'bg-[#f0fdf4] dark:bg-[#091e1a] border-emerald-300 dark:border-emerald-800',
+            cardCls: 'bg-[#f0fdf4] dark:bg-[#102e26] border-emerald-300 dark:border-emerald-800',
             valCls: 'text-emerald-800 dark:text-emerald-300',
           },
         ].map(tile => {
@@ -1577,27 +1600,17 @@ export function PendentesView({
       </div>
 
       {/* 3. Barra de Navegação na Tabela + Salto por Cliente + Submetidos/Erros */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-md bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-md bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] shrink-0">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-56 max-w-full">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
-            <input
-              type="text"
-              value={pesquisa}
-              onChange={e => setPesquisa(e.target.value)}
-              placeholder="Pesquisar fornecedor, NIF, fatura..."
-              className="w-full pl-8 pr-6 py-1 text-xs font-mono bg-slate-50 dark:bg-[#132233] border border-[#d7e0ea] dark:border-[#222f3e] rounded text-foreground"
-            />
-            {pesquisa && (
-              <button
-                type="button"
-                onClick={() => setPesquisa('')}
-                className="absolute right-2 top-1.5 text-slate-500 hover:text-foreground cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
+          <TableSearchInput
+            value={pesquisa}
+            onChange={setPesquisa}
+            placeholder="Pesquisar fornecedor, NIF, fatura..."
+            count={documentos.length}
+            total={kpis.total_pendentes}
+            className="w-60 max-w-full"
+            title="Pesquisa destacada em pendentes"
+          />
 
           <select
             value=""
@@ -1615,7 +1628,7 @@ export function PendentesView({
                 }
               }
             }}
-            className="text-xs font-mono bg-slate-50 dark:bg-[#132233] border border-[#d7e0ea] dark:border-[#222f3e] rounded px-2.5 py-1 text-foreground cursor-pointer"
+            className="text-xs font-mono bg-slate-50 dark:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] rounded px-2.5 py-1 text-foreground cursor-pointer"
           >
             <option value="">Ir para Cliente ({resumosClientes.length})...</option>
             {resumosClientes.map(c => (
@@ -1632,7 +1645,7 @@ export function PendentesView({
                 setSortCol('grupo_cliente_fornecedor');
                 setSortDir('asc');
               }}
-              className="px-2.5 py-1 rounded bg-[#f0f9ff] dark:bg-[#0a1929] border border-[#0284c7] text-[11px] font-mono font-semibold text-[#0284c7] dark:text-sky-300 cursor-pointer"
+              className="px-2.5 py-1 rounded bg-[#f0f9ff] dark:bg-[#102d40] border border-[#0284c7] text-[11px] font-mono font-semibold text-[#0284c7] dark:text-sky-300 cursor-pointer"
             >
               Agrupar: Cliente → Fornecedor
             </button>
@@ -1646,7 +1659,7 @@ export function PendentesView({
             className={`px-2 py-0.5 rounded border cursor-pointer ${
               filtroRapido === 'submetidos'
                 ? 'bg-emerald-600 text-white border-emerald-700'
-                : 'bg-slate-50 dark:bg-[#132233] border-[#d7e0ea] dark:border-[#222f3e] text-slate-700 dark:text-slate-300'
+                : 'bg-slate-50 dark:bg-[#293140] border-[#d7e0ea] dark:border-[#313b4c] text-slate-700 dark:text-slate-300'
             }`}
           >
             Submetidos ({kpis.submetidos})
@@ -1658,7 +1671,7 @@ export function PendentesView({
               className={`px-2 py-0.5 rounded border cursor-pointer ${
                 filtroRapido === 'erros'
                   ? 'bg-rose-600 text-white border-rose-700'
-                  : 'bg-[#fef2f2] dark:bg-[#260e12] border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                  : 'bg-[#fef2f2] dark:bg-[#3b191f] border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200'
               }`}
             >
               Erros AT ({kpis.erros})
@@ -1667,7 +1680,7 @@ export function PendentesView({
           <button
             type="button"
             onClick={abrirModalTermo}
-            className="px-2 py-0.5 rounded border bg-slate-50 dark:bg-[#132233] border-[#d7e0ea] dark:border-[#222f3e] text-slate-700 dark:text-slate-300 hover:border-[#0284c7] flex items-center space-x-1 cursor-pointer"
+            className="px-2 py-0.5 rounded border bg-slate-50 dark:bg-[#293140] border-[#d7e0ea] dark:border-[#313b4c] text-slate-700 dark:text-slate-300 hover:border-[#0284c7] flex items-center space-x-1 cursor-pointer"
             title="Consultar termos de responsabilidade aceites"
           >
             <History className="w-3 h-3" />
@@ -1677,10 +1690,10 @@ export function PendentesView({
       </div>
 
       {/* 4. Barra Interativa Rápida de Classificação em Bloco (Setores & Âmbitos) */}
-      <div className="bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-md px-3 py-2 shrink-0 space-y-2">
+      <div className="bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-md px-3 py-2 shrink-0 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-[#d7e0ea] dark:border-[#222f3e] font-mono text-[11px] font-bold text-foreground">
+            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] font-mono text-[11px] font-bold text-foreground">
               {documentoAtivo ? (
                 <>
                   {ofuscarNome(documentoAtivo.nome_emitente || documentoAtivo.nif_emitente, documentoAtivo.nif_emitente)}{' '}
@@ -1693,7 +1706,7 @@ export function PendentesView({
               )}
             </span>
 
-            <div className="flex items-center bg-slate-100 dark:bg-[#132233] p-0.5 rounded border border-[#d7e0ea] dark:border-[#222f3e] text-[11px] font-mono">
+            <div className="flex items-center bg-slate-100 dark:bg-[#293140] p-0.5 rounded border border-[#d7e0ea] dark:border-[#313b4c] text-[11px] font-mono">
               <button
                 type="button"
                 onClick={() => setModoAplicacao('fornecedor_cliente')}
@@ -1722,8 +1735,8 @@ export function PendentesView({
               onClick={() => setSaltoAutomatico(prev => !prev)}
               className={`px-2 py-0.5 rounded border text-[11px] font-mono font-semibold flex items-center space-x-1 cursor-pointer ${
                 saltoAutomatico
-                  ? 'bg-[#f0fdf4] dark:bg-[#091e1a] border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
-                  : 'bg-slate-100 dark:bg-[#132233] border-[#d7e0ea] dark:border-[#222f3e] text-slate-600 dark:text-slate-400'
+                  ? 'bg-[#f0fdf4] dark:bg-[#102e26] border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-slate-100 dark:bg-[#293140] border-[#d7e0ea] dark:border-[#313b4c] text-slate-600 dark:text-slate-400'
               }`}
             >
               <SkipForward className="w-3 h-3" />
@@ -1739,14 +1752,14 @@ export function PendentesView({
                 amb.codigo === '0'
                   ? ativo
                     ? 'bg-emerald-600 text-white border-emerald-700'
-                    : 'bg-[#f0fdf4] dark:bg-[#091e1a] border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                    : 'bg-[#f0fdf4] dark:bg-[#102e26] border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
                   : amb.codigo === '2'
                     ? ativo
                       ? 'bg-amber-600 text-white border-amber-700'
-                      : 'bg-[#fffbeb] dark:bg-[#241a08] border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                      : 'bg-[#fffbeb] dark:bg-[#352811] border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
                     : ativo
                       ? 'bg-slate-700 text-white border-slate-800'
-                      : 'bg-slate-100 dark:bg-[#132233] border-[#d7e0ea] dark:border-[#222f3e] text-slate-800 dark:text-slate-200';
+                      : 'bg-slate-100 dark:bg-[#293140] border-[#d7e0ea] dark:border-[#313b4c] text-slate-800 dark:text-slate-200';
               return (
                 <button
                   key={amb.codigo}
@@ -1774,7 +1787,7 @@ export function PendentesView({
         </div>
 
         {/* 16 Botões Rápidos de Setor (Atividade/Mistos vs Pessoais -> Fora Automático) */}
-        <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#d7e0ea] dark:border-[#222f3e]">
+        <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#d7e0ea] dark:border-[#313b4c]">
           {setoresAtividade.map(sec => {
             const ativo = documentoAtivo?.setor_codigo === sec.codigo;
             return (
@@ -1787,7 +1800,7 @@ export function PendentesView({
                 className={`px-2 py-0.5 rounded border text-[10.5px] font-mono font-semibold disabled:opacity-40 cursor-pointer transition ${
                   ativo
                     ? 'bg-[#0284c7] text-white border-[#0369a1]'
-                    : 'bg-[#f0f9ff] dark:bg-[#0a1929] border-sky-200 dark:border-sky-800 text-slate-900 dark:text-sky-200 hover:border-[#0284c7]'
+                    : 'bg-[#f0f9ff] dark:bg-[#102d40] border-sky-200 dark:border-sky-800 text-slate-900 dark:text-sky-200 hover:border-[#0284c7]'
                 }`}
               >
                 {sec.nome_curto}
@@ -1795,7 +1808,7 @@ export function PendentesView({
             );
           })}
 
-          <span className="mx-1 h-4 w-px bg-[#d7e0ea] dark:bg-[#222f3e]" />
+          <span className="mx-1 h-4 w-px bg-[#d7e0ea] dark:bg-[#313b4c]" />
 
           {setoresPessoais.map(sec => {
             const ativo = documentoAtivo?.setor_codigo === sec.codigo;
@@ -1809,7 +1822,7 @@ export function PendentesView({
                 className={`px-2 py-0.5 rounded border text-[10.5px] font-mono font-semibold disabled:opacity-40 cursor-pointer transition ${
                   ativo
                     ? 'bg-slate-800 dark:bg-sky-500 text-white dark:text-slate-950 border-slate-900'
-                    : 'bg-slate-100 dark:bg-[#132233] border-[#d7e0ea] dark:border-[#222f3e] text-slate-800 dark:text-slate-200 hover:border-slate-500'
+                    : 'bg-slate-100 dark:bg-[#293140] border-[#d7e0ea] dark:border-[#313b4c] text-slate-800 dark:text-slate-200 hover:border-slate-500'
                 }`}
               >
                 {sec.nome_curto}
@@ -1820,13 +1833,13 @@ export function PendentesView({
       </div>
 
       {/* 5. Tabela Única Contínua Multi-Cliente (Card Principal Evo Grid) */}
-      <div className="flex-1 min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col relative">
-        <div className="relative evo-card-signature flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] shrink-0">
+      <div className="flex-1 min-h-0 bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] shadow-2xs overflow-hidden flex flex-col relative">
+        <div className="relative evo-card-signature flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#222733] shrink-0">
           <div className="flex items-center space-x-2">
             <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
               Documentos Pendentes Multi-Cliente
             </span>
-            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-[#d7e0ea] dark:border-[#222f3e] text-[10.5px] font-mono font-bold text-foreground tabular-nums">
+            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] text-[10.5px] font-mono font-bold text-foreground tabular-nums">
               {documentos.length.toLocaleString('pt-PT')}
             </span>
           </div>
@@ -1845,7 +1858,7 @@ export function PendentesView({
               <button
                 type="button"
                 onClick={() => setChavesMarcadas(new Set())}
-                className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-[#d7e0ea] dark:border-[#222f3e] text-slate-700 dark:text-slate-300 cursor-pointer"
+                className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] text-slate-700 dark:text-slate-300 cursor-pointer"
               >
                 Limpar Seleção
               </button>
@@ -1860,10 +1873,10 @@ export function PendentesView({
           </div>
         ) : documentos.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <div className="w-12 h-12 rounded-full bg-[#f0f9ff] dark:bg-[#0a1929] border border-sky-200 dark:border-sky-800 flex items-center justify-center text-[#0284c7] dark:text-sky-400 mb-3">
+            <div className="w-12 h-12 rounded-full bg-[#f0f9ff] dark:bg-[#102d40] border border-sky-200 dark:border-sky-800 flex items-center justify-center text-[#0284c7] dark:text-sky-400 mb-3">
               <CheckSquare className="w-6 h-6" />
             </div>
-            <h3 className="font-display font-light text-base text-foreground mb-1">
+            <h3 className="font-display font-medium text-base text-foreground mb-1">
               Sem Documentos Pendentes para Mostrar
             </h3>
             <p className="font-mono text-xs text-slate-600 dark:text-slate-300 max-w-md">
@@ -1873,7 +1886,7 @@ export function PendentesView({
         ) : (
           <div className="flex-1 overflow-auto">
             <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#101c2b] border-b border-[#d7e0ea] dark:border-[#222f3e] text-slate-700 dark:text-slate-200">
+              <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#1b2029] border-b border-[#d7e0ea] dark:border-[#313b4c] text-slate-700 dark:text-slate-200">
                 <tr>
                   <th className="px-2 py-2 w-8 text-center">
                     <input
@@ -1947,7 +1960,7 @@ export function PendentesView({
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-[#d7e0ea] dark:divide-[#222f3e] text-xs">
+              <tbody className="divide-y divide-[#d7e0ea] dark:divide-[#313b4c] text-xs">
                 {documentos.map((doc, idx) => {
                   const anterior = idx > 0 ? documentos[idx - 1] : null;
                   const mostrarCabecalhoCliente =
@@ -1966,7 +1979,7 @@ export function PendentesView({
                           ref={el => {
                             clientHeaderRefs.current[doc.nif_cliente] = el;
                           }}
-                          className="bg-[#f0f9ff] dark:bg-[#0a1929] border-y border-sky-300 dark:border-sky-800"
+                          className="bg-[#f0f9ff] dark:bg-[#102d40] border-y border-sky-300 dark:border-sky-800"
                         >
                           <td colSpan={11} className="px-3 py-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1978,7 +1991,7 @@ export function PendentesView({
                                   {ofuscarNome(doc.nome_cliente, doc.nif_cliente)}
                                 </span>
                                 {resumoCli && (
-                                  <span className="px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] text-[10.5px] font-mono text-slate-700 dark:text-slate-200 tabular-nums">
+                                  <span className="px-2 py-0.5 rounded bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] text-[10.5px] font-mono text-slate-700 dark:text-slate-200 tabular-nums">
                                     {resumoCli.total} pend. · {resumoCli.preenchidos} preench. · {resumoCli.validados} valid.
                                   </span>
                                 )}
@@ -1988,7 +2001,7 @@ export function PendentesView({
                                 <button
                                   type="button"
                                   onClick={() => toggleModoTudoFora([doc.nif_cliente], true)}
-                                  className="px-2.5 py-1 rounded border border-amber-400 dark:border-amber-700 bg-[#fffbeb] dark:bg-[#241a08] text-amber-900 dark:text-amber-200 text-[10.5px] font-mono font-semibold cursor-pointer"
+                                  className="px-2.5 py-1 rounded border border-amber-400 dark:border-amber-700 bg-[#fffbeb] dark:bg-[#352811] text-amber-900 dark:text-amber-200 text-[10.5px] font-mono font-semibold cursor-pointer"
                                 >
                                   Marcar Cliente Tudo Fora
                                 </button>
@@ -2013,17 +2026,23 @@ export function PendentesView({
                           rowRefs.current[doc.chave_linha] = el;
                         }}
                         onClick={() => setChaveAtiva(doc.chave_linha)}
+                        onMouseEnter={() => bulkDocsSelection.handleDragEnter(doc.chave_linha)}
                         className={`transition-colors ${
                           selecionado
-                            ? 'bg-sky-50 dark:bg-[#112438]'
-                            : 'bg-white dark:bg-[#0c1520] hover:bg-slate-50 dark:hover:bg-[#101c2b]'
+                            ? 'bg-sky-50 dark:bg-[#1f242f]'
+                            : 'bg-white dark:bg-[#222733] hover:bg-slate-50 dark:hover:bg-[#1b2029]'
                         }`}
                       >
-                        <td className="px-2 py-1.5 text-center" onClick={e => e.stopPropagation()}>
+                        <td
+                          className="px-2 py-1.5 text-center"
+                          onClick={e => e.stopPropagation()}
+                          onMouseDown={e => bulkDocsSelection.handleDragStart(doc.chave_linha, e)}
+                        >
                           <input
                             type="checkbox"
                             checked={marcado}
-                            onChange={() => toggleLinhaMarcada(doc.chave_linha)}
+                            onChange={() => {}}
+                            onClick={e => bulkDocsSelection.handleItemClick(doc.chave_linha, e)}
                             className="rounded border-slate-400 cursor-pointer"
                           />
                         </td>
@@ -2048,7 +2067,7 @@ export function PendentesView({
                           <div className="flex items-center space-x-1.5 text-[10px] font-mono text-slate-600 dark:text-slate-400">
                             <span>{ofuscarNif(doc.nif_emitente)}</span>
                             {doc.qtd_fornecedor_cliente > 1 && (
-                              <span className="px-1 rounded bg-slate-100 dark:bg-[#132233] border border-[#d7e0ea] dark:border-[#222f3e] text-[#0284c7] dark:text-sky-400 font-bold">
+                              <span className="px-1 rounded bg-slate-100 dark:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] text-[#0284c7] dark:text-sky-400 font-bold">
                                 ×{doc.qtd_fornecedor_cliente}
                               </span>
                             )}
@@ -2078,8 +2097,8 @@ export function PendentesView({
                               }}
                               className={`text-[11px] font-mono rounded border px-1.5 py-1 max-w-[175px] cursor-pointer disabled:opacity-50 ${
                                 !doc.setor_codigo
-                                  ? 'bg-[#fffbeb] dark:bg-[#241a08] border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200'
-                                  : 'bg-white dark:bg-[#132233] border-[#d7e0ea] dark:border-[#222f3e] text-foreground'
+                                  ? 'bg-[#fffbeb] dark:bg-[#352811] border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200'
+                                  : 'bg-white dark:bg-[#293140] border-[#d7e0ea] dark:border-[#313b4c] text-foreground'
                               }`}
                             >
                               <option value="">Selecionar setor...</option>
@@ -2093,7 +2112,7 @@ export function PendentesView({
                             {doc.historico_dividido_setor && (
                               <span
                                 title={doc.detalhe_historico || 'Fornecedor com histórico misto de setores'}
-                                className="px-1.5 py-0.5 rounded bg-[#fffbeb] dark:bg-[#241a08] border border-amber-400 dark:border-amber-700 text-[10px] font-mono font-bold text-amber-900 dark:text-amber-200"
+                                className="px-1.5 py-0.5 rounded bg-[#fffbeb] dark:bg-[#352811] border border-amber-400 dark:border-amber-700 text-[10px] font-mono font-bold text-amber-900 dark:text-amber-200"
                               >
                                 %
                               </span>
@@ -2132,7 +2151,7 @@ export function PendentesView({
                                   className={`px-2 py-0.5 rounded border text-[10.5px] font-mono font-bold disabled:opacity-40 cursor-pointer ${
                                     ativo
                                       ? activeCls
-                                      : 'bg-white dark:bg-[#132233] border-[#d7e0ea] dark:border-[#222f3e] text-slate-700 dark:text-slate-300 hover:border-[#0284c7]'
+                                      : 'bg-white dark:bg-[#293140] border-[#d7e0ea] dark:border-[#313b4c] text-slate-700 dark:text-slate-300 hover:border-[#0284c7]'
                                   }`}
                                 >
                                   {op.label}
@@ -2143,7 +2162,7 @@ export function PendentesView({
                             {doc.historico_dividido_ambito && (
                               <span
                                 title={doc.detalhe_historico || 'Fornecedor com histórico misto dentro/fora'}
-                                className="px-1.5 py-0.5 rounded bg-[#fffbeb] dark:bg-[#241a08] border border-amber-400 dark:border-amber-700 text-[10px] font-mono font-bold text-amber-900 dark:text-amber-200"
+                                className="px-1.5 py-0.5 rounded bg-[#fffbeb] dark:bg-[#352811] border border-amber-400 dark:border-amber-700 text-[10px] font-mono font-bold text-amber-900 dark:text-amber-200"
                               >
                                 %
                               </span>
@@ -2168,8 +2187,8 @@ export function PendentesView({
                             }
                             className={`px-2.5 py-0.5 rounded border text-[10.5px] font-mono font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                               doc.validado
-                                ? 'bg-[#f0fdf4] dark:bg-[#091e1a] border-emerald-500 text-emerald-800 dark:text-emerald-300'
-                                : 'bg-white dark:bg-[#132233] border-[#d7e0ea] dark:border-[#222f3e] text-slate-600 dark:text-slate-300 hover:border-emerald-500'
+                                ? 'bg-[#f0fdf4] dark:bg-[#102e26] border-emerald-500 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-white dark:bg-[#293140] border-[#d7e0ea] dark:border-[#313b4c] text-slate-600 dark:text-slate-300 hover:border-emerald-500'
                             }`}
                           >
                             {doc.validado ? 'Validado' : 'Validar'}
@@ -2179,22 +2198,22 @@ export function PendentesView({
                         {/* Estado AT */}
                         <td className="px-2.5 py-1.5 text-center whitespace-nowrap">
                           {doc.estado_submissao === 'submetido' ? (
-                            <span className="px-2 py-0.5 rounded bg-[#f0fdf4] dark:bg-[#091e1a] border border-emerald-400 dark:border-emerald-700 text-[10px] font-mono font-bold text-emerald-800 dark:text-emerald-300">
+                            <span className="px-2 py-0.5 rounded bg-[#f0fdf4] dark:bg-[#102e26] border border-emerald-400 dark:border-emerald-700 text-[10px] font-mono font-bold text-emerald-800 dark:text-emerald-300">
                               Submetido
                             </span>
                           ) : doc.estado_submissao === 'erro' ? (
                             <span
                               title={doc.erro_submissao || 'Erro devolvido pela AT'}
-                              className="px-2 py-0.5 rounded bg-[#fef2f2] dark:bg-[#260e12] border border-rose-400 dark:border-rose-700 text-[10px] font-mono font-bold text-rose-800 dark:text-rose-200 cursor-help"
+                              className="px-2 py-0.5 rounded bg-[#fef2f2] dark:bg-[#3b191f] border border-rose-400 dark:border-rose-700 text-[10px] font-mono font-bold text-rose-800 dark:text-rose-200 cursor-help"
                             >
                               Erro AT
                             </span>
                           ) : doc.validado ? (
-                            <span className="px-2 py-0.5 rounded bg-[#f0f9ff] dark:bg-[#0a1929] border border-sky-300 dark:border-sky-700 text-[10px] font-mono font-bold text-[#0284c7] dark:text-sky-300">
+                            <span className="px-2 py-0.5 rounded bg-[#f0f9ff] dark:bg-[#102d40] border border-sky-300 dark:border-sky-700 text-[10px] font-mono font-bold text-[#0284c7] dark:text-sky-300">
                               Pronto
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-[#d7e0ea] dark:border-[#222f3e] text-[10px] font-mono text-slate-700 dark:text-slate-300">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] text-[10px] font-mono text-slate-700 dark:text-slate-300">
                               Pendente
                             </span>
                           )}
@@ -2264,8 +2283,8 @@ export function PendentesView({
       {/* Modal 1: Termo de Responsabilidade Legal + Auditoria */}
       {modalTermoAberto && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="relative evo-card-signature flex items-center justify-between px-5 py-3.5 border-b border-[#d7e0ea] dark:border-[#222f3e]">
+          <div className="w-full max-w-2xl bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="relative evo-card-signature flex items-center justify-between px-5 py-3.5 border-b border-[#d7e0ea] dark:border-[#313b4c]">
               <div className="flex items-center space-x-2">
                 <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400" />
                 <h3 className="font-display font-semibold text-sm text-foreground">
@@ -2281,7 +2300,7 @@ export function PendentesView({
               </button>
             </div>
 
-            <div className="flex items-center space-x-2 px-5 pt-3 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#101c2b]">
+            <div className="flex items-center space-x-2 px-5 pt-3 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#1b2029]">
               <button
                 type="button"
                 onClick={() => setAbaModalTermo('confirmar')}
@@ -2309,7 +2328,7 @@ export function PendentesView({
             {abaModalTermo === 'confirmar' ? (
               <div className="p-5 space-y-4 overflow-y-auto">
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-lg border border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233] p-3">
+                  <div className="rounded-lg border border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] p-3">
                     <div className="text-[10px] font-mono uppercase text-slate-600 dark:text-slate-300">
                       Clientes Incluídos
                     </div>
@@ -2317,7 +2336,7 @@ export function PendentesView({
                       {clientesComValidados.length}
                     </div>
                   </div>
-                  <div className="rounded-lg border border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233] p-3">
+                  <div className="rounded-lg border border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] p-3">
                     <div className="text-[10px] font-mono uppercase text-slate-600 dark:text-slate-300">
                       Documentos Validados
                     </div>
@@ -2328,9 +2347,9 @@ export function PendentesView({
                 </div>
 
                 {clientesComValidados.length > 0 && (
-                  <div className="max-h-36 overflow-y-auto rounded-lg border border-[#d7e0ea] dark:border-[#222f3e] divide-y divide-[#d7e0ea] dark:divide-[#222f3e] text-xs">
+                  <div className="max-h-36 overflow-y-auto rounded-lg border border-[#d7e0ea] dark:border-[#313b4c] divide-y divide-[#d7e0ea] dark:divide-[#313b4c] text-xs">
                     {clientesComValidados.map(c => (
-                      <div key={c.nif_cliente} className="flex items-center justify-between px-3 py-1.5 bg-white dark:bg-[#0c1520]">
+                      <div key={c.nif_cliente} className="flex items-center justify-between px-3 py-1.5 bg-white dark:bg-[#222733]">
                         <span className="truncate font-medium text-foreground">
                           {ofuscarNome(c.nome_cliente, c.nif_cliente)}{' '}
                           <span className="font-mono text-[#0284c7] dark:text-sky-400">
@@ -2345,7 +2364,7 @@ export function PendentesView({
                   </div>
                 )}
 
-                <div className="rounded-lg border border-amber-400 dark:border-amber-700 bg-[#fffbeb] dark:bg-[#241a08] p-3.5 space-y-2.5">
+                <div className="rounded-lg border border-amber-400 dark:border-amber-700 bg-[#fffbeb] dark:bg-[#352811] p-3.5 space-y-2.5">
                   <p className="text-xs font-sans font-medium text-slate-900 dark:text-amber-100 leading-relaxed">
                     {TEXTO_TERMO_PADRAO}
                   </p>
@@ -2365,7 +2384,7 @@ export function PendentesView({
 
                 {/* Bloco Exclusivo do Programador: Simulação Visual no Browser sem Submeter */}
                 {isDeveloperUser && (
-                  <div className="rounded-lg border-2 border-[#0284c7] dark:border-sky-600 bg-sky-50 dark:bg-[#0a1929] p-3.5 space-y-2">
+                  <div className="rounded-lg border-2 border-[#0284c7] dark:border-sky-600 bg-sky-50 dark:bg-[#102d40] p-3.5 space-y-2">
                     <label className="flex items-start space-x-2.5 cursor-pointer">
                       <input
                         type="checkbox"
@@ -2390,7 +2409,7 @@ export function PendentesView({
                   <button
                     type="button"
                     onClick={() => setModalTermoAberto(false)}
-                    className="px-3.5 py-2 rounded-md border border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#132233] text-xs font-mono font-semibold text-foreground cursor-pointer"
+                    className="px-3.5 py-2 rounded-md border border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#293140] text-xs font-mono font-semibold text-foreground cursor-pointer"
                   >
                     Cancelar
                   </button>
@@ -2432,7 +2451,7 @@ export function PendentesView({
                   historicoTermos.map(t => (
                     <div
                       key={t.id}
-                      className="rounded-lg border border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233] p-3 text-xs space-y-1"
+                      className="rounded-lg border border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] p-3 text-xs space-y-1"
                     >
                       <div className="flex items-center justify-between font-mono">
                         <span className="font-bold text-foreground">{t.utilizador}</span>
@@ -2453,8 +2472,8 @@ export function PendentesView({
       {/* Modal 2: Gestão de Palavras-Chave */}
       {modalPalavrasAberto && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-            <div className="relative evo-card-signature flex items-center justify-between px-5 py-3.5 border-b border-[#d7e0ea] dark:border-[#222f3e]">
+          <div className="w-full max-w-2xl bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="relative evo-card-signature flex items-center justify-between px-5 py-3.5 border-b border-[#d7e0ea] dark:border-[#313b4c]">
               <div className="flex items-center space-x-2">
                 <Tags className="w-4 h-4 text-[#0284c7] dark:text-sky-400" />
                 <h3 className="font-display font-semibold text-sm text-foreground">
@@ -2470,18 +2489,18 @@ export function PendentesView({
               </button>
             </div>
 
-            <div className="p-4 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#101c2b] flex flex-wrap items-center gap-2">
+            <div className="p-4 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#1b2029] flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 value={novaPalavra}
                 onChange={e => setNovaPalavra(e.target.value)}
                 placeholder="Nome / palavra no fornecedor..."
-                className="flex-1 min-w-[180px] px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded text-foreground"
+                className="flex-1 min-w-[180px] px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded text-foreground"
               />
               <select
                 value={novoSetorKw}
                 onChange={e => setNovoSetorKw(e.target.value)}
-                className="px-2 py-1.5 text-xs font-mono bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded text-foreground"
+                className="px-2 py-1.5 text-xs font-mono bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded text-foreground"
               >
                 {setores.map(s => (
                   <option key={s.codigo} value={s.codigo}>
@@ -2492,7 +2511,7 @@ export function PendentesView({
               <select
                 value={novoAmbitoKw}
                 onChange={e => setNovoAmbitoKw(e.target.value)}
-                className="px-2 py-1.5 text-xs font-mono bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded text-foreground"
+                className="px-2 py-1.5 text-xs font-mono bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded text-foreground"
               >
                 <option value="">Âmbito automático</option>
                 {ambitos.map(a => (
@@ -2512,19 +2531,19 @@ export function PendentesView({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-[#d7e0ea] dark:divide-[#222f3e]">
+            <div className="flex-1 overflow-y-auto divide-y divide-[#d7e0ea] dark:divide-[#313b4c]">
               {palavrasChave.map(kw => (
                 <div
                   key={kw.id}
-                  className="flex items-center justify-between px-4 py-2 text-xs hover:bg-slate-50 dark:hover:bg-[#13202e]"
+                  className="flex items-center justify-between px-4 py-2 text-xs hover:bg-slate-50 dark:hover:bg-[#1f242f]"
                 >
                   <div className="flex items-center space-x-3">
                     <span className="font-mono font-bold text-foreground">{kw.palavra}</span>
-                    <span className="px-2 py-0.5 rounded bg-[#f0f9ff] dark:bg-[#0a1929] border border-sky-200 dark:border-sky-800 font-mono text-[10.5px] text-[#0284c7] dark:text-sky-300">
+                    <span className="px-2 py-0.5 rounded bg-[#f0f9ff] dark:bg-[#102d40] border border-sky-200 dark:border-sky-800 font-mono text-[10.5px] text-[#0284c7] dark:text-sky-300">
                       {kw.setor_codigo} · {setores.find(s => s.codigo === kw.setor_codigo)?.nome_curto || kw.setor_codigo}
                     </span>
                     {kw.ambito_codigo && (
-                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-[#d7e0ea] dark:border-[#222f3e] font-mono text-[10.5px] text-slate-700 dark:text-slate-300">
+                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] font-mono text-[10.5px] text-slate-700 dark:text-slate-300">
                         {ambitos.find(a => a.codigo === kw.ambito_codigo)?.nome_curto || kw.ambito_codigo}
                       </span>
                     )}
@@ -2547,9 +2566,9 @@ export function PendentesView({
       {/* Modal 3: Janela do Browser AT em Direto (Ensaio Visual - Só Programador) */}
       {modalEnsaioAberto && ensaioState && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-3">
-          <div className="w-full max-w-6xl h-[92vh] bg-white dark:bg-[#0c1520] border-2 border-[#0284c7] dark:border-sky-600 rounded-xl shadow-2xl overflow-hidden flex flex-col">
+          <div className="w-full max-w-6xl h-[92vh] bg-white dark:bg-[#222733] border-2 border-[#0284c7] dark:border-sky-600 rounded-xl shadow-2xl overflow-hidden flex flex-col">
             {/* Barra de Título do Browser Simulado */}
-            <div className="relative evo-card-signature px-4 py-2.5 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#101c2b] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="relative evo-card-signature px-4 py-2.5 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#1b2029] flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex items-center space-x-2.5 min-w-0">
                 <Monitor className="w-4 h-4 text-[#0284c7] dark:text-sky-400 shrink-0" />
                 <span className="font-display font-semibold text-sm text-foreground truncate">
@@ -2563,7 +2582,7 @@ export function PendentesView({
 
               <div className="flex items-center space-x-2 shrink-0">
                 {ensaioState.ensaioPaginasB64.length > 0 && (
-                  <div className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded px-1.5 py-0.5 text-[11px] font-mono">
+                  <div className="flex items-center space-x-1 bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded px-1.5 py-0.5 text-[11px] font-mono">
                     {ensaioState.ensaioPaginasB64.map((pg, idx) => (
                       <button
                         key={`${pg.nif_cliente}_${pg.pagina}_${idx}`}
@@ -2572,7 +2591,7 @@ export function PendentesView({
                         className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
                           paginaEnsaioAtiva === idx
                             ? 'bg-[#0284c7] text-white'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#132233]'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
                         }`}
                       >
                         Pág. {pg.pagina} ({pg.preenchidos})
@@ -2584,7 +2603,7 @@ export function PendentesView({
                       className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
                         paginaEnsaioAtiva === -1
                           ? 'bg-[#0284c7] text-white'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#132233]'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
                       }`}
                     >
                       Em Direto
@@ -2595,7 +2614,7 @@ export function PendentesView({
                 <button
                   type="button"
                   onClick={() => setZoomRealEnsaio(prev => !prev)}
-                  className="px-2.5 py-1 rounded border border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] text-[11px] font-mono font-semibold text-foreground flex items-center space-x-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded border border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#222733] text-[11px] font-mono font-semibold text-foreground flex items-center space-x-1 cursor-pointer"
                 >
                   {zoomRealEnsaio ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
                   <span>{zoomRealEnsaio ? 'Ajustar' : 'Zoom 100%'}</span>
@@ -2615,7 +2634,7 @@ export function PendentesView({
                 <button
                   type="button"
                   onClick={() => setModalEnsaioAberto(false)}
-                  className="px-2.5 py-1 rounded border border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] text-[11px] font-mono font-bold text-foreground cursor-pointer"
+                  className="px-2.5 py-1 rounded border border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#222733] text-[11px] font-mono font-bold text-foreground cursor-pointer"
                 >
                   Fechar
                 </button>
@@ -2623,9 +2642,9 @@ export function PendentesView({
             </div>
 
             {/* Barra de Endereço e Estado do Ensaio */}
-            <div className="px-4 py-2 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] flex flex-wrap items-center justify-between gap-2 text-xs font-mono shrink-0">
+            <div className="px-4 py-2 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#222733] flex flex-wrap items-center justify-between gap-2 text-xs font-mono shrink-0">
               <div className="flex items-center space-x-2 min-w-0 flex-1">
-                <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-[#d7e0ea] dark:border-[#222f3e] text-[#0284c7] dark:text-sky-400 font-bold truncate max-w-full">
+                <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] text-[#0284c7] dark:text-sky-400 font-bold truncate max-w-full">
                   {ensaioState.ensaioUrl}
                 </span>
                 <span className="text-slate-700 dark:text-slate-200 truncate">
@@ -2643,13 +2662,13 @@ export function PendentesView({
             </div>
 
             {ensaioState.janelaNativaAberta && (
-              <div className="px-4 py-1.5 bg-[#f0fdf4] dark:bg-[#091e1a] border-b border-emerald-300 dark:border-emerald-800 text-[11px] font-mono font-semibold text-emerald-900 dark:text-emerald-200 shrink-0">
+              <div className="px-4 py-1.5 bg-[#f0fdf4] dark:bg-[#102e26] border-b border-emerald-300 dark:border-emerald-800 text-[11px] font-mono font-semibold text-emerald-900 dark:text-emerald-200 shrink-0">
                 Janela real do Chrome/Edge aberta em primeiro plano no computador. Pode confirmar visualmente lá e fechar o navegador quando terminar.
               </div>
             )}
 
             {/* Visor do Ecrã Real do Portal das Finanças */}
-            <div className="flex-1 min-h-0 overflow-auto bg-[#07121c] p-3 flex justify-center items-start">
+            <div className="flex-1 min-h-0 overflow-auto bg-[#15181f] p-3 flex justify-center items-start">
               {(() => {
                 const imgAtiva =
                   paginaEnsaioAtiva >= 0 && ensaioState.ensaioPaginasB64[paginaEnsaioAtiva]
@@ -2678,7 +2697,7 @@ export function PendentesView({
                   <img
                     src={`data:image/jpeg;base64,${imgAtiva}`}
                     alt="Ecrã simulado no Portal das Finanças"
-                    className={`rounded border border-[#222f3e] shadow-2xl ${
+                    className={`rounded border border-[#313b4c] shadow-2xl ${
                       zoomRealEnsaio ? 'max-w-none w-auto' : 'max-w-full h-auto'
                     }`}
                   />
@@ -2688,9 +2707,9 @@ export function PendentesView({
 
             {/* Resumo Inferior das Linhas Testadas */}
             {ensaioState.ensaioItens.length > 0 && (
-              <div className="max-h-40 overflow-auto border-t border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] shrink-0">
+              <div className="max-h-40 overflow-auto border-t border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#222733] shrink-0">
                 <table className="w-full text-left border-collapse text-[11px] font-mono">
-                  <thead className="sticky top-0 bg-slate-100 dark:bg-[#101c2b] border-b border-[#d7e0ea] dark:border-[#222f3e] text-slate-700 dark:text-slate-200">
+                  <thead className="sticky top-0 bg-slate-100 dark:bg-[#1b2029] border-b border-[#d7e0ea] dark:border-[#313b4c] text-slate-700 dark:text-slate-200">
                     <tr>
                       <th className="px-3 py-1.5">Cliente</th>
                       <th className="px-3 py-1.5">Fornecedor</th>
@@ -2700,9 +2719,9 @@ export function PendentesView({
                       <th className="px-3 py-1.5">Resultado Visual AT</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#d7e0ea] dark:divide-[#222f3e]">
+                  <tbody className="divide-y divide-[#d7e0ea] dark:divide-[#313b4c]">
                     {ensaioState.ensaioItens.map((it, i) => (
-                      <tr key={`${it.nif_cliente}_${it.id_documento}_${i}`} className="bg-white dark:bg-[#0c1520]">
+                      <tr key={`${it.nif_cliente}_${it.id_documento}_${i}`} className="bg-white dark:bg-[#222733]">
                         <td className="px-3 py-1">{ofuscarNif(it.nif_cliente)}</td>
                         <td className="px-3 py-1 truncate max-w-[200px] font-sans">{ofuscarNome(it.nome_emitente, it.nif_cliente)}</td>
                         <td className="px-3 py-1">{it.numero_documento}</td>
@@ -2712,8 +2731,8 @@ export function PendentesView({
                           <span
                             className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
                               it.preenchido_ecra
-                                ? 'bg-[#f0fdf4] dark:bg-[#091e1a] border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
-                                : 'bg-[#fffbeb] dark:bg-[#241a08] border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200'
+                                ? 'bg-[#f0fdf4] dark:bg-[#102e26] border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-[#fffbeb] dark:bg-[#352811] border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200'
                             }`}
                           >
                             {it.detalhe}

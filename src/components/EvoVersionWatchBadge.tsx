@@ -687,10 +687,10 @@ export function EvoVersionWatchBadge({
 
   const channelBadgeStyle =
     activeChannel === "DEV" || String(activeChannel).includes("DEV")
-      ? "bg-amber-100 text-amber-900 dark:bg-[#241a08] dark:text-amber-300 border-amber-400 dark:border-amber-700"
+      ? "bg-amber-100 text-amber-900 dark:bg-[#352811] dark:text-amber-300 border-amber-400 dark:border-amber-700"
       : activeChannel === "BETA" || String(activeChannel).includes("BETA")
-        ? "bg-sky-100 text-sky-900 dark:bg-[#0a1929] dark:text-sky-300 border-sky-400 dark:border-sky-700"
-        : "bg-emerald-50 text-emerald-900 dark:bg-[#091e1a] dark:text-emerald-300 border-emerald-300 dark:border-emerald-700";
+        ? "bg-sky-100 text-sky-900 dark:bg-[#102d40] dark:text-sky-300 border-sky-400 dark:border-sky-700"
+        : "bg-emerald-50 text-emerald-900 dark:bg-[#102e26] dark:text-emerald-300 border-emerald-300 dark:border-emerald-700";
 
   const showAppPopup = showFloatingBanner && updateAvailable && !bannerDismissed;
   const showConnectorPopup =
@@ -769,7 +769,7 @@ export function EvoVersionWatchBadge({
               type="button"
               onClick={handleConnectorBadgeClick}
               title={`Conector Local evoGex v${connector.version} ativo neste computador. Clique para verificar atualizações (Shift+Clique para testar aviso).`}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-mono font-semibold border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#0e1b29] text-slate-800 dark:text-slate-200 hover:border-sky-400 dark:hover:border-sky-600 transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-mono font-semibold border border-slate-300 dark:border-[#313b4c] bg-slate-100 dark:bg-[#1c212c] text-slate-800 dark:text-slate-200 hover:border-sky-400 dark:hover:border-sky-600 transition-colors cursor-pointer shrink-0"
             >
               {connectorChecking ? (
                 <RefreshCw size={10} className="animate-spin text-sky-600 dark:text-sky-400" />
@@ -791,8 +791,8 @@ export function EvoVersionWatchBadge({
         createPortal(
           <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 items-end max-w-md">
           {showConnectorPopup && (
-            <div className="w-full rounded-xl border-2 border-sky-500 bg-white dark:bg-[#0c1520] p-3.5 shadow-2xl flex items-start gap-3">
-              <div className="h-9 w-9 rounded-lg bg-sky-100 dark:bg-[#0a1929] border border-sky-400 dark:border-sky-600 flex items-center justify-center text-sky-700 dark:text-sky-300 shrink-0">
+            <div className="w-full rounded-xl border-2 border-sky-500 bg-white dark:bg-[#222733] p-3.5 shadow-2xl flex items-start gap-3">
+              <div className="h-9 w-9 rounded-lg bg-sky-100 dark:bg-[#102d40] border border-sky-400 dark:border-sky-600 flex items-center justify-center text-sky-700 dark:text-sky-300 shrink-0">
                 {connectorFeedback?.tone === "ok" && !connector.updateAvailable ? (
                   <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400" />
                 ) : (
@@ -850,7 +850,7 @@ export function EvoVersionWatchBadge({
                               e.currentTarget.href = `${connector.fullZipUrl}?v=${encodeURIComponent(connector.latestVersion || "latest")}&t=${Date.now()}`;
                             }}
                             title="Descarregar o instalador oficial assinado (.exe) em caso de falha persistente"
-                            className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#13202e] text-slate-800 dark:text-slate-200 text-[10.5px] font-mono hover:border-sky-500 inline-flex items-center gap-1 cursor-pointer"
+                            className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#313b4c] bg-slate-100 dark:bg-[#1f242f] text-slate-800 dark:text-slate-200 text-[10.5px] font-mono hover:border-sky-500 inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Download size={11} />
                             <span>Instalador alternativo</span>
@@ -876,7 +876,7 @@ export function EvoVersionWatchBadge({
                       disabled={connectorUpdating}
                       onClick={() => setConnectorBannerDismissed(true)}
                       title="Ocultar este aviso por agora (o selo do Conector continua a piscar)"
-                      className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#13202e] text-slate-700 dark:text-slate-300 text-[10.5px] font-mono hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                      className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#313b4c] bg-slate-100 dark:bg-[#1f242f] text-slate-700 dark:text-slate-300 text-[10.5px] font-mono hover:text-slate-950 dark:hover:text-white cursor-pointer"
                     >
                       Mais tarde
                     </button>
@@ -898,8 +898,8 @@ export function EvoVersionWatchBadge({
           )}
 
           {showAppPopup && (
-            <div className="w-full rounded-xl border-2 border-amber-500 bg-white dark:bg-[#0c1520] p-3.5 shadow-2xl flex items-start gap-3">
-              <div className="h-9 w-9 rounded-lg bg-amber-100 dark:bg-[#241a08] border border-amber-400 dark:border-amber-600 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0 animate-pulse">
+            <div className="w-full rounded-xl border-2 border-amber-500 bg-white dark:bg-[#222733] p-3.5 shadow-2xl flex items-start gap-3">
+              <div className="h-9 w-9 rounded-lg bg-amber-100 dark:bg-[#352811] border border-amber-400 dark:border-amber-600 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0 animate-pulse">
                 <Sparkles size={18} />
               </div>
               <div className="flex-1 min-w-0">
@@ -929,7 +929,7 @@ export function EvoVersionWatchBadge({
                     type="button"
                     onClick={() => setBannerDismissed(true)}
                     title="Ocultar aviso por agora (o selo no topo continua a piscar)"
-                    className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#222f3e] bg-slate-100 dark:bg-[#13202e] text-slate-700 dark:text-slate-300 text-[10.5px] font-mono hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                    className="h-7 px-2.5 rounded-md border border-slate-300 dark:border-[#313b4c] bg-slate-100 dark:bg-[#1f242f] text-slate-700 dark:text-slate-300 text-[10.5px] font-mono hover:text-slate-950 dark:hover:text-white cursor-pointer"
                   >
                     Mais tarde
                   </button>

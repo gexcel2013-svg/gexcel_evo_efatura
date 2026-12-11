@@ -35,6 +35,10 @@ import {
   readSharedCentroMeta,
   readSharedDbRevision,
   readSharedSandboxMeta,
+  readSharedThemePreference,
+  readSharedZoomPreference,
+  writeSharedThemePreference,
+  writeSharedZoomPreference,
   type SharedSandboxMeta,
 } from './lib/evoCrossAppBridge';
 import { recordRecentLoginAccount, useEvoInactivityLogout } from './lib/evoSessionGuard';
@@ -168,9 +172,7 @@ function AppContent() {
   };
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const saved = localStorage.getItem('theme');
-    if (saved === 'light' || saved === 'dark') return saved;
-    return 'dark'; // Dark como padrão de fábrica
+    return readSharedThemePreference() ?? 'dark'; // Dark como padrão de fábrica
   });
 
   const [activeTab, setActiveTab] = useState<string>('inicio');
@@ -217,8 +219,7 @@ function AppContent() {
   };
 
   const [zoomLevel, setZoomLevel] = useState<number>(() => {
-    const saved = localStorage.getItem('gexcel_zoom_level');
-    return saved ? Math.min(Math.max(parseFloat(saved), 0.8), 1.3) : 1.0;
+    return readSharedZoomPreference() ?? 1.0;
   });
 
   useEffect(() => {
@@ -227,7 +228,7 @@ function AppContent() {
       (document.body.style as unknown as { zoom: string }).zoom = targetZoom;
     };
     applyZoom();
-    localStorage.setItem('gexcel_zoom_level', zoomLevel.toFixed(2));
+    writeSharedZoomPreference(zoomLevel);
     window.addEventListener('resize', applyZoom);
     return () => window.removeEventListener('resize', applyZoom);
   }, [zoomLevel]);
@@ -291,8 +292,30 @@ function AppContent() {
     } else {
       document.documentElement.classList.remove('dark');
     }
-    localStorage.setItem('theme', theme);
+    writeSharedThemePreference(theme);
   }, [theme]);
+
+  useEffect(() => {
+    const syncUiPrefsFromCookie = () => {
+      if (document.visibilityState === 'hidden') return;
+      const sharedTheme = readSharedThemePreference();
+      if (sharedTheme) {
+        setTheme(prev => (prev !== sharedTheme ? sharedTheme : prev));
+      }
+      const sharedZoom = readSharedZoomPreference();
+      if (sharedZoom !== null) {
+        setZoomLevel(prev => (Math.abs(prev - sharedZoom) > 0.005 ? sharedZoom : prev));
+      }
+    };
+    window.addEventListener('focus', syncUiPrefsFromCookie);
+    document.addEventListener('visibilitychange', syncUiPrefsFromCookie);
+    window.addEventListener('storage', syncUiPrefsFromCookie);
+    return () => {
+      window.removeEventListener('focus', syncUiPrefsFromCookie);
+      document.removeEventListener('visibilitychange', syncUiPrefsFromCookie);
+      window.removeEventListener('storage', syncUiPrefsFromCookie);
+    };
+  }, []);
 
   const toggleTheme = () => {
     setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
@@ -504,7 +527,7 @@ function AppContent() {
     return (
       <div className="min-h-screen w-screen bg-background text-foreground flex items-center justify-center font-sans select-none relative">
         <div className="workspace-ledger absolute inset-0 pointer-events-none" />
-        <div className="relative z-10 px-5 py-3.5 rounded-xl bg-white dark:bg-[#0c1520] border border-border shadow-xl font-mono text-xs text-slate-700 dark:text-slate-200">
+        <div className="relative z-10 px-5 py-3.5 rounded-xl bg-white dark:bg-[#222733] border border-border shadow-xl font-mono text-xs text-slate-700 dark:text-slate-200">
           A validar sessão autenticada...
         </div>
       </div>
@@ -570,26 +593,26 @@ function AppContent() {
     return (
       <div className="min-h-screen bg-background text-foreground relative flex flex-col justify-between overflow-hidden font-sans select-none">
         <div className="workspace-ledger absolute inset-0 pointer-events-none" />
-        <header className="h-14 flex items-center justify-between px-6 relative z-10 border-b border-border bg-white dark:bg-[#0c1520]">
+        <header className="h-14 flex items-center justify-between px-6 relative z-10 border-b border-border bg-white dark:bg-[#222733]">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-[#0a1929] font-mono text-[11px] font-bold text-primary">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-[#102d40] font-mono text-[11px] font-bold text-primary">
               GE
             </span>
             <span className="font-mono text-xs font-semibold tracking-tight text-foreground">
               evoGex.com · EVO-06
             </span>
           </div>
-          <span className="font-mono text-[11px] px-2.5 py-1 rounded-md border border-border bg-slate-50 dark:bg-[#081019] text-slate-700 dark:text-slate-300">
+          <span className="font-mono text-[11px] px-2.5 py-1 rounded-md border border-border bg-slate-50 dark:bg-[#15181f] text-slate-700 dark:text-slate-300">
             {currentUser.email || currentUser.username}
           </span>
         </header>
         <main className="flex-1 flex items-center justify-center px-4 relative z-10 py-8">
-          <div className="w-full max-w-[480px] bg-white dark:bg-[#0c1520] border border-border rounded-xl p-7 shadow-2xl relative before:absolute before:left-0 before:top-6 before:h-5 before:w-0.5 before:bg-rose-600">
+          <div className="w-full max-w-[480px] bg-white dark:bg-[#222733] border border-border rounded-xl p-7 shadow-2xl relative before:absolute before:left-0 before:top-6 before:h-5 before:w-0.5 before:bg-rose-600">
             <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300 font-mono text-[11px] uppercase tracking-wider mb-2">
               <Lock size={13} />
               <span>Acesso Restrito ao Módulo</span>
             </div>
-            <h1 className="font-display text-2xl font-light tracking-tight text-foreground">
+            <h1 className="font-display text-2xl font-medium tracking-tight text-foreground">
               Sem Permissão para o EVO e-Fatura
             </h1>
             <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed mt-2">
@@ -609,7 +632,7 @@ function AppContent() {
               <button
                 type="button"
                 onClick={logout}
-                className="py-2.5 px-4 rounded-lg border border-border bg-white dark:bg-[#0c1520] hover:border-rose-400 text-slate-700 dark:text-slate-200 text-xs font-mono flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2.5 px-4 rounded-lg border border-border bg-white dark:bg-[#222733] hover:border-rose-400 text-slate-700 dark:text-slate-200 text-xs font-mono flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <LogOut size={13} />
                 <span>Terminar Sessão</span>
@@ -617,7 +640,7 @@ function AppContent() {
             </div>
           </div>
         </main>
-        <footer className="h-10 px-6 flex items-center justify-between text-[10px] font-mono text-slate-600 dark:text-slate-400 border-t border-border bg-white dark:bg-[#0c1520] relative z-10">
+        <footer className="h-10 px-6 flex items-center justify-between text-[10px] font-mono text-slate-600 dark:text-slate-400 border-t border-border bg-white dark:bg-[#222733] relative z-10">
           <span>Ecossistema Gexcel EVO · Zero-Storage Cloud</span>
           <span>Controlo de Acesso por Módulo</span>
         </footer>
@@ -629,7 +652,7 @@ function AppContent() {
     return (
       <div className="min-h-screen w-screen bg-background text-foreground flex items-center justify-center font-sans select-none relative">
         <div className="workspace-ledger absolute inset-0 pointer-events-none" />
-        <div className="relative z-10 px-5 py-3.5 rounded-xl bg-white dark:bg-[#0c1520] border border-border shadow-xl font-mono text-xs text-slate-700 dark:text-slate-200">
+        <div className="relative z-10 px-5 py-3.5 rounded-xl bg-white dark:bg-[#222733] border border-border shadow-xl font-mono text-xs text-slate-700 dark:text-slate-200">
           A verificar configuração do escritório e entidades...
         </div>
       </div>
@@ -717,7 +740,7 @@ function AppContent() {
       {/* Área Principal de Trabalho Delimitada (z-10) */}
       <main className="flex-1 flex flex-col p-2 sm:p-3.5 min-h-0 overflow-hidden relative z-10">
         {activeSandbox && (
-          <div className="mb-2 px-3 py-1.5 rounded-md bg-amber-50 dark:bg-[#221a09] border border-amber-400 dark:border-amber-700 text-amber-950 dark:text-amber-100 text-xs flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="mb-2 px-3 py-1.5 rounded-md bg-amber-50 dark:bg-[#352811] border border-amber-400 dark:border-amber-700 text-amber-950 dark:text-amber-100 text-xs flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded bg-amber-600 text-white text-[11px]">
                 <ShieldCheck size={12} />
@@ -731,14 +754,14 @@ function AppContent() {
             <div className="flex items-center gap-1.5">
               <a
                 href={getEvoSubdomainUrl('entidades')}
-                className="h-6 px-2 rounded border border-amber-400 dark:border-amber-700 bg-white dark:bg-[#0c1520] text-[11px] font-semibold inline-flex items-center gap-1"
+                className="h-6 px-2 rounded border border-amber-400 dark:border-amber-700 bg-white dark:bg-[#222733] text-[11px] font-semibold inline-flex items-center gap-1"
               >
                 <span>Entidades</span>
                 <ExternalLink size={10} />
               </a>
               <a
                 href={getEvoSubdomainUrl('portais')}
-                className="h-6 px-2 rounded border border-amber-400 dark:border-amber-700 bg-white dark:bg-[#0c1520] text-[11px] font-semibold inline-flex items-center gap-1"
+                className="h-6 px-2 rounded border border-amber-400 dark:border-amber-700 bg-white dark:bg-[#222733] text-[11px] font-semibold inline-flex items-center gap-1"
               >
                 <span>Portais</span>
                 <ExternalLink size={10} />
@@ -761,7 +784,7 @@ function AppContent() {
           </div>
         )}
         {isTeleworkExternal && (
-          <div className="mb-2 px-3 py-1.5 rounded-md bg-amber-50 dark:bg-[#241a08] border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-mono text-[11px] flex items-center justify-between gap-2 shrink-0">
+          <div className="mb-2 px-3 py-1.5 rounded-md bg-amber-50 dark:bg-[#352811] border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-mono text-[11px] flex items-center justify-between gap-2 shrink-0">
             <span className="font-semibold">
               🏠 Teletrabalho Blindado · Sessão externa protegida{teleworkExpiresAt ? ` (válida até ${teleworkExpiresAt.slice(0, 10).split('-').reverse().join('-')})` : ''}
             </span>

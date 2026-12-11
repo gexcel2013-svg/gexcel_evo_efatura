@@ -222,7 +222,8 @@ function inspecionarRespostaESincronizarSqlite(pathPart: string, res: Response) 
   if (
     pathPart.startsWith('/api/pendentes/classificar') ||
     pathPart.startsWith('/api/pendentes/validar') ||
-    pathPart.startsWith('/api/pendentes/entidades/modo-tudo-fora')
+    pathPart.startsWith('/api/pendentes/entidades/modo-tudo-fora') ||
+    pathPart.startsWith('/api/entidades/estado-ativo')
   ) {
     void sincronizarSqlitesParaPastaLocal();
     return;

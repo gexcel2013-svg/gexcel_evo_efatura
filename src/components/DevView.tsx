@@ -188,7 +188,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
   if (!isAdmin) {
     return (
       <div className="h-full flex flex-col items-center justify-center p-6 text-center select-none">
-        <div className="max-w-md w-full bg-slate-100/90 dark:bg-[#122436] rounded-lg border border-amber-500/30 p-6 space-y-4 shadow-lg text-foreground flex flex-col items-center">
+        <div className="max-w-md w-full bg-slate-100/90 dark:bg-[#1f242f] rounded-lg border border-amber-500/30 p-6 space-y-4 shadow-lg text-foreground flex flex-col items-center">
           <div className="w-12 h-12 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500">
             <Lock className="w-6 h-6" />
           </div>
@@ -222,7 +222,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
           <span className="page-kicker text-primary font-mono text-[9.5px] uppercase tracking-[0.2em] font-semibold block mb-0.5">
             Ambiente Técnico & Manutenção de Sistema
           </span>
-          <h1 className="page-title text-xl font-display font-light text-foreground tracking-[-0.015em] flex items-center">
+          <h1 className="page-title text-xl font-display font-medium text-foreground tracking-[-0.015em] flex items-center">
             Painel do Desenvolvedor
           </h1>
           <p className="page-description text-muted-foreground text-[11.5px] font-mono tracking-[0.03em] mt-0.5">
@@ -257,8 +257,8 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         
         {/* Card 1: Zona de Manutenção Crítica de Dados */}
-        <div className="bg-slate-100/90 dark:bg-[#122436] rounded-md border border-slate-300/80 dark:border-[#1e344f] p-4 space-y-3.5 shadow-2xs text-foreground flex flex-col">
-          <div className="flex items-center justify-between border-b border-slate-300/70 dark:border-[#283e58] pb-2">
+        <div className="bg-slate-100/90 dark:bg-[#1f242f] rounded-md border border-slate-300/80 dark:border-[#313b4c] p-4 space-y-3.5 shadow-2xs text-foreground flex flex-col">
+          <div className="flex items-center justify-between border-b border-slate-300/70 dark:border-[#313b4c] pb-2">
             <div className="flex items-center space-x-2">
               <ShieldAlert className="w-4 h-4 text-amber-500" />
               <span className="font-semibold text-xs font-mono uppercase tracking-wider text-foreground">
@@ -279,7 +279,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
               type="button"
               disabled={limpando}
               onClick={() => executarLimpeza('compras')}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded bg-white dark:bg-[#0c1520] hover:bg-destructive/10 border border-slate-300 dark:border-[#222f3e] hover:border-destructive/40 text-foreground hover:text-destructive text-xs font-mono transition cursor-pointer disabled:opacity-50"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded bg-white dark:bg-[#222733] hover:bg-destructive/10 border border-slate-300 dark:border-[#313b4c] hover:border-destructive/40 text-foreground hover:text-destructive text-xs font-mono transition cursor-pointer disabled:opacity-50"
             >
               <div className="flex items-center space-x-2">
                 <Trash2 className="w-4 h-4 text-destructive shrink-0" />
@@ -295,7 +295,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
               type="button"
               disabled={limpando}
               onClick={() => executarLimpeza('vendas')}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded bg-white dark:bg-[#0c1520] hover:bg-destructive/10 border border-slate-300 dark:border-[#222f3e] hover:border-destructive/40 text-foreground hover:text-destructive text-xs font-mono transition cursor-pointer disabled:opacity-50"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded bg-white dark:bg-[#222733] hover:bg-destructive/10 border border-slate-300 dark:border-[#313b4c] hover:border-destructive/40 text-foreground hover:text-destructive text-xs font-mono transition cursor-pointer disabled:opacity-50"
             >
               <div className="flex items-center space-x-2">
                 <Trash2 className="w-4 h-4 text-destructive shrink-0" />
@@ -326,8 +326,8 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
         </div>
 
         {/* Card 2: Política de Retenção Temporal (Rolling Window - BdsefaturaV4) */}
-        <div className="bg-slate-100/90 dark:bg-[#122436] rounded-md border border-slate-300/80 dark:border-[#1e344f] p-4 space-y-3.5 shadow-2xs text-foreground flex flex-col">
-          <div className="flex items-center justify-between border-b border-slate-300/70 dark:border-[#283e58] pb-2">
+        <div className="bg-slate-100/90 dark:bg-[#1f242f] rounded-md border border-slate-300/80 dark:border-[#313b4c] p-4 space-y-3.5 shadow-2xs text-foreground flex flex-col">
+          <div className="flex items-center justify-between border-b border-slate-300/70 dark:border-[#313b4c] pb-2">
             <div className="flex items-center space-x-2">
               <HardDrive className="w-4 h-4 text-[#0284c7] dark:text-sky-400" />
               <span className="font-semibold text-xs font-mono uppercase tracking-wider text-foreground">
@@ -353,7 +353,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
                 value={retencaoAnos}
                 onChange={e => setRetencaoAnos(Number(e.target.value))}
                 disabled={retencaoExecutando}
-                className="w-full h-8 px-2 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] text-foreground text-xs focus:ring-1 focus:ring-[#0284c7] outline-hidden cursor-pointer"
+                className="w-full h-8 px-2 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-foreground text-xs focus:ring-1 focus:ring-[#0284c7] outline-hidden cursor-pointer"
               >
                 <option value={1}>1 Ano</option>
                 <option value={2}>2 Anos</option>
@@ -373,7 +373,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
                 value={retencaoTipo}
                 onChange={e => setRetencaoTipo(e.target.value as any)}
                 disabled={retencaoExecutando}
-                className="w-full h-8 px-2 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] text-foreground text-xs focus:ring-1 focus:ring-[#0284c7] outline-hidden cursor-pointer"
+                className="w-full h-8 px-2 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-foreground text-xs focus:ring-1 focus:ring-[#0284c7] outline-hidden cursor-pointer"
               >
                 <option value="ambos">Compras + Vendas</option>
                 <option value="compras">Apenas Compras</option>
@@ -389,7 +389,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
                 value={retencaoNif}
                 onChange={e => setRetencaoNif(e.target.value)}
                 disabled={retencaoExecutando}
-                className="w-full h-8 px-2 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] text-foreground text-xs focus:ring-1 focus:ring-[#0284c7] outline-hidden cursor-pointer truncate"
+                className="w-full h-8 px-2 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-foreground text-xs focus:ring-1 focus:ring-[#0284c7] outline-hidden cursor-pointer truncate"
               >
                 <option value="">Todas as Empresas (Global)</option>
                 {entidades.map(ent => (
@@ -402,7 +402,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
           </div>
 
           {/* Projeção Visual da Janela de Corte */}
-          <div className="p-2.5 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] font-mono text-[11px] space-y-1">
+          <div className="p-2.5 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] font-mono text-[11px] space-y-1">
             <div className="flex items-center justify-between text-muted-foreground">
               <span>Ano de Referência:</span>
               <span className="font-semibold text-foreground">{new Date().getFullYear()}</span>
@@ -413,7 +413,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
                 {new Date().getFullYear() - retencaoAnos + 1} a {new Date().getFullYear()}
               </span>
             </div>
-            <div className="flex items-center justify-between text-destructive pt-0.5 border-t border-slate-200 dark:border-[#1b2b3d]">
+            <div className="flex items-center justify-between text-destructive pt-0.5 border-t border-slate-200 dark:border-[#293140]">
               <span>Ano de Expurgo (Apagar):</span>
               <span className="font-bold">
                 &lt; {new Date().getFullYear() - retencaoAnos + 1}
@@ -426,7 +426,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
             type="button"
             disabled={retencaoExecutando}
             onClick={executarRetencao}
-            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded bg-white dark:bg-[#0c1520] hover:bg-sky-500/10 border border-slate-300 dark:border-[#222f3e] hover:border-sky-500/40 text-foreground hover:text-[#0284c7] dark:hover:text-sky-400 text-xs font-mono transition cursor-pointer disabled:opacity-50"
+            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded bg-white dark:bg-[#222733] hover:bg-sky-500/10 border border-slate-300 dark:border-[#313b4c] hover:border-sky-500/40 text-foreground hover:text-[#0284c7] dark:hover:text-sky-400 text-xs font-mono transition cursor-pointer disabled:opacity-50"
           >
             <div className="flex items-center space-x-2">
               {retencaoExecutando ? (
@@ -469,8 +469,8 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
         </div>
 
         {/* Card 3: Topologia e Serviços do Ecossistema */}
-        <div className="md:col-span-2 bg-slate-100/90 dark:bg-[#122436] rounded-md border border-slate-300/80 dark:border-[#1e344f] p-4 space-y-3.5 shadow-2xs text-foreground flex flex-col">
-          <div className="flex items-center justify-between border-b border-slate-300/70 dark:border-[#283e58] pb-2">
+        <div className="md:col-span-2 bg-slate-100/90 dark:bg-[#1f242f] rounded-md border border-slate-300/80 dark:border-[#313b4c] p-4 space-y-3.5 shadow-2xs text-foreground flex flex-col">
+          <div className="flex items-center justify-between border-b border-slate-300/70 dark:border-[#313b4c] pb-2">
             <div className="flex items-center space-x-2">
               <Server className="w-4 h-4 text-[#0284c7] dark:text-sky-400" />
               <span className="font-semibold text-xs font-mono uppercase tracking-wider text-foreground">
@@ -487,7 +487,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1 font-mono text-xs">
-            <div className="p-2.5 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] flex items-center justify-between">
+            <div className="p-2.5 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <Database className="w-4 h-4 text-emerald-500" />
                 <span>PocketBase Core BD</span>
@@ -495,7 +495,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
               <span className="text-muted-foreground font-semibold">Porta :8090</span>
             </div>
 
-            <div className="p-2.5 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] flex items-center justify-between">
+            <div className="p-2.5 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <Cpu className="w-4 h-4 text-[#0284c7] dark:text-sky-400" />
                 <span>Motor e-Fatura API (Python)</span>
@@ -505,7 +505,7 @@ export function DevView({ onApiStatusChange, versaoMotor }: DevViewProps) {
               </span>
             </div>
 
-            <div className="p-2.5 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] flex items-center justify-between">
+            <div className="p-2.5 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <Server className="w-4 h-4 text-purple-400" />
                 <span>Interface Web (Vite / React)</span>

@@ -255,6 +255,29 @@ def get_entidades_ram(ws_id: Optional[str] = None) -> List[Dict[str, Any]]:
         return [dict(e) for e in (entry.get("entidades") or [])]
 
 
+def atualizar_ativo_entidades_ram(nifs: List[str], ativo: bool, ws_id: Optional[str] = None) -> int:
+    """Atualiza a flag ativo das entidades armazenadas em RAM neste workspace."""
+    wid = sanitize_ws_id(ws_id if ws_id is not None else get_current_ws_id())
+    if wid == "unlinked_empty":
+        return 0
+    alvo = {re.sub(r"[^0-9]", "", str(n or ""))[:9] for n in (nifs or []) if n}
+    alvo.discard("")
+    if not alvo:
+        return 0
+    atualizadas = 0
+    with _WS_LOCK:
+        entry = _WORKSPACES_RAM.get(wid)
+        if not entry:
+            return 0
+        for item in entry.get("entidades") or []:
+            nif_it = re.sub(r"[^0-9]", "", str(item.get("nif") or item.get("nif_cc") or ""))[:9]
+            if nif_it in alvo:
+                item["ativo"] = bool(ativo)
+                atualizadas += 1
+        entry["updated_at"] = time.time()
+    return atualizadas
+
+
 def clear_workspace(ws_id: Optional[str] = None, keep_entidades: bool = True) -> None:
     limpar_workspaces_expirados_disco(forcar=False)
     wid = sanitize_ws_id(ws_id if ws_id is not None else get_current_ws_id())

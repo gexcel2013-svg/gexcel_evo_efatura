@@ -465,7 +465,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
 
       <header className="h-14 flex items-center justify-between px-6 relative z-10 border-b border-border bg-card">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-[#0a1929] font-mono text-[11px] font-bold text-primary">
+          <span className="flex h-7 w-7 items-center justify-center rounded-md border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-[#102d40] font-mono text-[11px] font-bold text-primary">
             GE
           </span>
           <span className="font-mono text-xs font-semibold tracking-tight text-foreground">
@@ -483,13 +483,13 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 relative z-10 py-8">
-        <div className="w-full max-w-[420px] bg-white dark:bg-[#0c1520] border border-border rounded-xl p-7 shadow-2xl relative before:absolute before:left-0 before:top-6 before:h-5 before:w-0.5 before:bg-primary">
+        <div className="w-full max-w-[420px] bg-white dark:bg-[#222733] border border-border rounded-xl p-7 shadow-2xl relative before:absolute before:left-0 before:top-6 before:h-5 before:w-0.5 before:bg-primary">
           <div className="mb-5">
             <div className="flex items-center gap-1.5 font-mono text-[10px] text-primary uppercase tracking-[0.14em] mb-1">
               <ShieldCheck size={12} />
               <span>ACESSO AUTENTICADO · {appCodigo}</span>
             </div>
-            <h1 className="font-sans text-xl font-light tracking-tight text-foreground">
+            <h1 className="font-sans text-xl font-medium tracking-tight text-foreground">
               {appTitle}
             </h1>
             <p className="font-mono text-[11px] text-slate-600 dark:text-slate-400 mt-1">
@@ -498,25 +498,25 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
           </div>
 
           {inspectedTenant && (
-            <div className="mb-4 p-3 rounded-lg bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-700 text-xs space-y-1.5">
+            <div className="mb-4 p-3 rounded-lg bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-700 text-xs space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-sky-900 dark:text-sky-200 flex items-center gap-1.5 min-w-0 truncate">
                   <Building2 size={14} className="shrink-0" />
                   <span className="truncate">{inspectedTenant.nome_empresa}</span>
                 </span>
-                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 shrink-0">
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 shrink-0">
                   {inspectedTenant.office_id || inspectedTenant.token}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono text-slate-700 dark:text-slate-300">
-                <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-sky-200 dark:border-sky-800 font-semibold">
+                <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#222733] border border-sky-200 dark:border-sky-800 font-semibold">
                   {inspectedTenant.office_name || 'Escritório Principal'}
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-sky-200 dark:border-sky-800">
+                <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#222733] border border-sky-200 dark:border-sky-800">
                   {inspectedTenant.max_users} vagas
                 </span>
                 {inspectedTenant.client_code && (
-                  <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-sky-200 dark:border-sky-800">
+                  <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#222733] border border-sky-200 dark:border-sky-800">
                     Conta {inspectedTenant.client_code}
                   </span>
                 )}
@@ -530,21 +530,21 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
           )}
 
           {transferSuccessMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-emerald-50 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 text-xs flex items-start gap-2">
+            <div className="mb-4 p-3 rounded-lg bg-emerald-50 dark:bg-[#102e26] border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 text-xs flex items-start gap-2">
               <ShieldCheck size={15} className="shrink-0 mt-0.5" />
               <span>{transferSuccessMsg}</span>
             </div>
           )}
 
           {idleLogoutNotice && !error && !transferSuccessMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-amber-50 dark:bg-[#241a08] border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100 text-xs flex items-center gap-2">
+            <div className="mb-4 p-3 rounded-lg bg-amber-50 dark:bg-[#352811] border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100 text-xs flex items-center gap-2">
               <Clock size={15} className="shrink-0 text-amber-700 dark:text-amber-300" />
               <span>{idleLogoutNotice}</span>
             </div>
           )}
 
           {error && (
-            <div className="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-[#2a1218] border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs flex items-center gap-2">
+            <div className="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-[#3b191f] border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs flex items-center gap-2">
               <ShieldAlert size={15} className="shrink-0" />
               <span>{error}</span>
             </div>
@@ -552,7 +552,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
 
           {pendingTransferConfirm ? (
             <form onSubmit={handleConfirmTransfer} className="space-y-4">
-              <div className="p-3 rounded-lg bg-amber-50 dark:bg-[#241a08] border border-amber-300 dark:border-amber-700 space-y-1.5 text-xs">
+              <div className="p-3 rounded-lg bg-amber-50 dark:bg-[#352811] border border-amber-300 dark:border-amber-700 space-y-1.5 text-xs">
                 <div className="font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
                   <KeyRound size={14} className="shrink-0" />
                   <span>Confirmar Mudança para {pendingTransferConfirm.targetCompanyName}</span>
@@ -561,7 +561,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                   Ao confirmar, a ligação e sessões na empresa antiga são encerradas de imediato e este e-mail passa para a nova empresa (modo «Só no Escritório»).
                 </p>
                 <div className="pt-1">
-                  <span className="inline-block px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-amber-300 dark:border-amber-700 font-mono text-[11px] text-foreground">
+                  <span className="inline-block px-2 py-0.5 rounded bg-white dark:bg-[#222733] border border-amber-300 dark:border-amber-700 font-mono text-[11px] text-foreground">
                     {pendingTransferConfirm.email}
                   </span>
                 </div>
@@ -579,7 +579,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                   value={transferProof}
                   onChange={(e) => setTransferProof(e.target.value)}
                   placeholder="Palavra-passe anterior ou código TR-..."
-                  className="w-full px-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                  className="w-full px-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#15181f] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
                 />
               </div>
 
@@ -592,7 +592,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                   value={transferNewPassword}
                   onChange={(e) => setTransferNewPassword(e.target.value)}
                   placeholder="Manter a definida pelo Administrador se vazio"
-                  className="w-full px-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                  className="w-full px-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#15181f] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
                 />
               </div>
 
@@ -614,7 +614,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                     setTransferNewPassword("");
                     setError(null);
                   }}
-                  className="w-full py-2 px-4 rounded-lg border border-border bg-white dark:bg-[#0c1520] hover:bg-slate-50 dark:hover:bg-[#132233] text-slate-700 dark:text-slate-300 font-medium text-xs cursor-pointer transition-colors"
+                  className="w-full py-2 px-4 rounded-lg border border-border bg-white dark:bg-[#222733] hover:bg-slate-50 dark:hover:bg-[#293140] text-slate-700 dark:text-slate-300 font-medium text-xs cursor-pointer transition-colors"
                 >
                   Voltar ao Login
                 </button>
@@ -635,7 +635,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                       value={firstOfficeName}
                       onChange={(e) => setFirstOfficeName(e.target.value)}
                       placeholder="Ex.: Escritório Sede / Maia"
-                      className="w-full px-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs text-foreground focus:outline-none focus:border-primary"
+                      className="w-full px-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#15181f] text-xs text-foreground focus:outline-none focus:border-primary"
                     />
                   </div>
                   <div>
@@ -649,7 +649,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                       value={firstOfficeNif}
                       onChange={(e) => setFirstOfficeNif(e.target.value.replace(/\D/g, "").slice(0, 9))}
                       placeholder="500000000"
-                      className="w-full px-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                      className="w-full px-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#15181f] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
                     />
                   </div>
                 </div>
@@ -663,7 +663,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                     value={firstAdminNome}
                     onChange={(e) => setFirstAdminNome(e.target.value)}
                     placeholder="Ex.: Dr. Henrique Azevedo"
-                    className="w-full px-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs text-foreground focus:outline-none focus:border-primary"
+                    className="w-full px-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#15181f] text-xs text-foreground focus:outline-none focus:border-primary"
                   />
                 </div>
                 <div>
@@ -678,7 +678,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                       value={firstAdminEmail}
                       onChange={(e) => setFirstAdminEmail(e.target.value)}
                       placeholder="nome@empresa.pt"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                      className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#15181f] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
                     />
                   </div>
                 </div>
@@ -694,7 +694,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                       value={firstAdminTelefone}
                       onChange={(e) => setFirstAdminTelefone(e.target.value)}
                       placeholder="+351 912 345 678"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                      className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#15181f] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
                     />
                   </div>
                   <p className="mt-1 font-mono text-[10px] text-slate-600 dark:text-slate-400">
@@ -702,7 +702,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                   </p>
                 </div>
                 {onboardingTransferNeeded && (
-                  <div className="p-3 rounded-lg bg-amber-50 dark:bg-[#241a08] border border-amber-300 dark:border-amber-700 space-y-1.5">
+                  <div className="p-3 rounded-lg bg-amber-50 dark:bg-[#352811] border border-amber-300 dark:border-amber-700 space-y-1.5">
                     <label className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">
                       <KeyRound size={13} />
                       <span>Palavra-passe da Empresa Anterior (ou Código) *</span>
@@ -713,7 +713,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                       value={onboardingTransferProof}
                       onChange={(e) => setOnboardingTransferProof(e.target.value)}
                       placeholder="Palavra-passe anterior para desligar vínculo antigo"
-                      className="w-full px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#0c1520] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                      className="w-full px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#222733] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
                     />
                     <p className="font-mono text-[10px] text-amber-900 dark:text-amber-200">
                       Confirma a titularidade do e-mail e encerra imediatamente a ligação à empresa anterior.
@@ -766,7 +766,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                       if (recentAccounts.length > 0) setIsAccountsOpen(true);
                     }}
                     placeholder="email@escritorio.pt"
-                    className={`w-full pl-9 ${recentAccounts.length > 0 ? "pr-9" : "pr-3"} py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-foreground focus:outline-none focus:border-primary`}
+                    className={`w-full pl-9 ${recentAccounts.length > 0 ? "pr-9" : "pr-3"} py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#15181f] text-xs font-mono text-foreground focus:outline-none focus:border-primary`}
                   />
                   {recentAccounts.length > 0 && (
                     <button
@@ -791,8 +791,8 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                   </datalist>
 
                   {isAccountsOpen && filteredAccounts.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-[#0c1520] border border-border rounded-xl shadow-2xl z-30 py-1 max-h-60 overflow-y-auto divide-y divide-border">
-                      <div className="px-3 py-1.5 text-[9.5px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-300 font-semibold bg-slate-50 dark:bg-[#0f1b29]">
+                    <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-[#222733] border border-border rounded-xl shadow-2xl z-30 py-1 max-h-60 overflow-y-auto divide-y divide-border">
+                      <div className="px-3 py-1.5 text-[9.5px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-300 font-semibold bg-slate-50 dark:bg-[#1b2029]">
                         Contas usadas neste computador
                       </div>
                       {filteredAccounts.map((acc) => {
@@ -803,8 +803,8 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                             key={acc.email}
                             className={`flex items-center justify-between gap-2 px-3 py-2 transition-colors ${
                               isSelected
-                                ? "bg-sky-50 dark:bg-[#0a1929] border-l-2 border-primary"
-                                : "hover:bg-slate-100 dark:hover:bg-[#132233]"
+                                ? "bg-sky-50 dark:bg-[#102d40] border-l-2 border-primary"
+                                : "hover:bg-slate-100 dark:hover:bg-[#293140]"
                             }`}
                           >
                             <button
@@ -812,7 +812,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                               onClick={() => handleSelectAccount(acc.email)}
                               className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
                             >
-                              <div className="h-7 w-7 rounded-full bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-700 flex items-center justify-center text-[10px] font-bold text-primary font-mono shrink-0">
+                              <div className="h-7 w-7 rounded-full bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-700 flex items-center justify-center text-[10px] font-bold text-primary font-mono shrink-0">
                                 {initials}
                               </div>
                               <div className="min-w-0 flex-1">
@@ -844,7 +844,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
             )}
 
             {!isFirstAdminOnboarding && needsPairingCode && (
-              <div className="p-3 rounded-lg bg-amber-50 dark:bg-[#241a08] border border-amber-300 dark:border-amber-700 space-y-1.5">
+              <div className="p-3 rounded-lg bg-amber-50 dark:bg-[#352811] border border-amber-300 dark:border-amber-700 space-y-1.5">
                 <label className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">
                   <Laptop size={13} />
                   <span>Código Único do Portátil de Casa *</span>
@@ -855,7 +855,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                   value={pairingCode}
                   onChange={(e) => setPairingCode(e.target.value.toUpperCase())}
                   placeholder="TW-XXXXXX"
-                  className="w-full px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#0c1520] text-xs font-mono font-bold tracking-wider text-foreground focus:outline-none focus:border-primary"
+                  className="w-full px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#222733] text-xs font-mono font-bold tracking-wider text-foreground focus:outline-none focus:border-primary"
                 />
                 <p className="font-mono text-[10px] text-amber-900 dark:text-amber-200">
                   Este código vincula apenas este equipamento à sua rede de casa.
@@ -880,7 +880,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-border bg-slate-50 dark:bg-[#15181f] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
                 />
               </div>
             </div>
@@ -925,13 +925,13 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                     setShowManualTokenBox(true);
                     setError(null);
                   }}
-                  className="w-full py-2 px-3 rounded-lg border border-border bg-slate-50 dark:bg-[#081019] hover:border-primary text-[11px] font-mono text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  className="w-full py-2 px-3 rounded-lg border border-border bg-slate-50 dark:bg-[#15181f] hover:border-primary text-[11px] font-mono text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <KeyRound size={13} className="text-primary" />
                   <span>Tem um token de ativação? Ativar acesso</span>
                 </button>
               ) : (
-                <div className="p-3 rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-[#0a1929] space-y-2">
+                <div className="p-3 rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-[#102d40] space-y-2">
                   <label className="block text-[10px] font-mono font-semibold uppercase tracking-wider text-sky-900 dark:text-sky-200">
                     Token de Ativação
                   </label>
@@ -941,7 +941,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
                       value={manualTokenInput}
                       onChange={(e) => setManualTokenInput(e.target.value.toUpperCase())}
                       placeholder="GXL-XXXX-XXXX"
-                      className="flex-1 h-8 px-2.5 rounded border border-border bg-white dark:bg-[#0c1520] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+                      className="flex-1 h-8 px-2.5 rounded border border-border bg-white dark:bg-[#222733] text-xs font-mono text-foreground focus:outline-none focus:border-primary"
                     />
                     <button
                       type="button"
@@ -970,7 +970,7 @@ export const EvoLoginGate: React.FC<EvoLoginGateProps> = ({
       </main>
 
       <footer className="h-10 px-6 flex items-center justify-between text-[10px] font-mono text-slate-600 dark:text-slate-400 border-t border-border bg-card relative z-10">
-        <span>Ecossistema Gexcel EVO · Zero-Storage Cloud</span>
+        <span>Ecossistema evoGex · Zero-Storage Cloud</span>
         <span>Proteção Perimetral Ativa</span>
       </footer>
     </div>

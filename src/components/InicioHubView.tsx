@@ -515,7 +515,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
     );
 
   const renderContactBox = () => (
-    <div className="p-2.5 rounded-md bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] space-y-2 text-xs">
+    <div className="p-2.5 rounded-md bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] space-y-2 text-xs">
       {!useAltContact && contactPhone && contactEmail ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-0.5">
@@ -528,14 +528,14 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 font-mono text-[10px] font-bold">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 font-mono text-[10px] font-bold">
               <UserCheck className="w-3 h-3" />
               Confirmado
             </span>
             <button
               type="button"
               onClick={() => setUseAltContact(true)}
-              className="px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] font-mono text-[10px] font-semibold cursor-pointer"
+              className="px-2 py-0.5 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] font-mono text-[10px] font-semibold cursor-pointer"
             >
               Alterar
             </button>
@@ -554,7 +554,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
                 placeholder="+351 912 345 678"
-                className="w-full pl-6 pr-2 py-1 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] font-mono text-xs text-foreground"
+                className="w-full pl-6 pr-2 py-1 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] font-mono text-xs text-foreground"
               />
             </div>
           </div>
@@ -569,7 +569,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
                 placeholder="email@empresa.pt"
-                className="w-full pl-6 pr-2 py-1 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] font-mono text-xs text-foreground"
+                className="w-full pl-6 pr-2 py-1 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] font-mono text-xs text-foreground"
               />
             </div>
           </div>
@@ -580,7 +580,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
             <select
               value={contactSchedule}
               onChange={(e) => setContactSchedule(e.target.value)}
-              className="w-full px-2 py-1 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] text-xs text-foreground"
+              className="w-full px-2 py-1 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-xs text-foreground"
             >
               {SCHEDULE_OPTIONS.map((o) => (
                 <option key={o} value={o}>
@@ -597,13 +597,13 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden gap-3 select-none">
       {/* 1. FAIXA EXECUTIVA DE TOPO (100% OPACA) */}
-      <div className="shrink-0 bg-white dark:bg-[#0c1520] text-foreground border border-slate-300 dark:border-[#222f3e] rounded-md px-5 py-3 flex flex-wrap items-center justify-between gap-4 relative before:absolute before:left-0 before:top-3 before:h-5 before:w-0.5 before:bg-[#0284c7]">
+      <div className="shrink-0 bg-white dark:bg-[#222733] text-foreground border border-slate-300 dark:border-[#313b4c] rounded-md px-5 py-3 flex flex-wrap items-center justify-between gap-4 relative before:absolute before:left-0 before:top-3 before:h-5 before:w-0.5 before:bg-[#0284c7]">
         <div className="min-w-0">
           <div className="flex items-center flex-wrap gap-2">
             <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-300">
               CENTRAL DO CLIENTE · EVOGEX.COM
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700">
               <Building2 className="w-3 h-3 shrink-0" />
               <span>
                 {activeOffice
@@ -614,23 +614,23 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
               </span>
             </span>
             {currentUser?.role && (
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800 uppercase">
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800 uppercase">
                 {currentUser.role === 'superadmin' ? '@evoGex' : currentUser.role === 'admin' ? 'Administrador' : 'Operador'}
               </span>
             )}
           </div>
-          <h1 className="font-display font-light text-lg tracking-[-0.015em] text-foreground mt-0.5">
+          <h1 className="font-display font-medium text-lg tracking-[-0.015em] text-foreground mt-0.5">
             Início{currentUser?.nome ? ` · Bem-vindo, ${currentUser.nome}` : ' · Bem-vindo'}
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] font-mono text-[11px]">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] font-mono text-[11px]">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span>
               <strong>{APP_VERSION}</strong> · {APP_BUILD}
             </span>
-            <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-[#241a08] text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[9.5px] font-bold uppercase">
+            <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-[#352811] text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[9.5px] font-bold uppercase">
               {APP_CHANNEL}
             </span>
           </div>
@@ -654,7 +654,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
               setReportSuccess(null);
               setIsReportModalOpen(true);
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-50 dark:bg-[#241a08] hover:bg-amber-100 dark:hover:bg-[#31230b] text-amber-900 dark:text-amber-200 border border-amber-400 dark:border-amber-700 text-xs font-semibold cursor-pointer transition"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-50 dark:bg-[#352811] hover:bg-amber-100 dark:hover:bg-[#3f3015] text-amber-900 dark:text-amber-200 border border-amber-400 dark:border-amber-700 text-xs font-semibold cursor-pointer transition"
           >
             <MessageSquareWarning className="w-3.5 h-3.5" />
             <span>Reportar Caso / Regra</span>
@@ -673,7 +673,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
       </div>
 
       {/* 1.5 FAIXA DE DESTAQUE FAQs & ZERO-STORAGE (100% OPACA) */}
-      <div className="shrink-0 rounded-md border border-[#0284c7] bg-sky-50 dark:bg-[#0a1929] px-4 py-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3 relative before:absolute before:left-0 before:top-2.5 before:h-5 before:w-1 before:bg-[#0284c7]">
+      <div className="shrink-0 rounded-md border border-[#0284c7] bg-sky-50 dark:bg-[#102d40] px-4 py-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3 relative before:absolute before:left-0 before:top-2.5 before:h-5 before:w-1 before:bg-[#0284c7]">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-lg bg-[#0284c7] text-white flex items-center justify-center shrink-0">
             <HelpCircle className="w-5 h-5" />
@@ -700,7 +700,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
               setFaqInitialCategory('como_funciona');
               setIsFaqModalOpen(true);
             }}
-            className="px-3 py-1.5 rounded-md bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#132233] text-foreground border border-slate-300 dark:border-[#222f3e] text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+            className="px-3 py-1.5 rounded-md bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground border border-slate-300 dark:border-[#313b4c] text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition"
           >
             <Cpu className="w-3.5 h-3.5 text-[#0284c7]" />
             <span>1. Como Funciona</span>
@@ -711,7 +711,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
               setFaqInitialCategory('zero_storage');
               setIsFaqModalOpen(true);
             }}
-            className="px-3 py-1.5 rounded-md bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#132233] text-foreground border border-emerald-400 dark:border-emerald-700 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+            className="px-3 py-1.5 rounded-md bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground border border-emerald-400 dark:border-emerald-700 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>2. Zero-Storage (RGPD)</span>
@@ -722,7 +722,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
               setFaqInitialCategory('licenciamento');
               setIsFaqModalOpen(true);
             }}
-            className="px-3 py-1.5 rounded-md bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#132233] text-foreground border border-amber-400 dark:border-amber-700 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+            className="px-3 py-1.5 rounded-md bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground border border-amber-400 dark:border-amber-700 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition"
           >
             <KeyRound className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>3. Escritórios & Vagas</span>
@@ -744,11 +744,11 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
       {/* 2. GRELHA PRINCIPAL (4/12 AVISOS + 8/12 EMPRESAS DO ESCRITÓRIO & FEEDBACK) */}
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
         {/* COLUNA ESQUERDA (4/12): AVISOS & NOTAS DE VERSÃO */}
-        <section className="lg:col-span-4 flex flex-col min-h-0 bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] rounded-md overflow-hidden">
-          <div className="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-[#222f3e] flex items-center justify-between gap-2 relative before:absolute before:left-0 before:top-3 before:h-5 before:w-0.5 before:bg-[#0284c7]">
+        <section className="lg:col-span-4 flex flex-col min-h-0 bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] rounded-md overflow-hidden">
+          <div className="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-[#313b4c] flex items-center justify-between gap-2 relative before:absolute before:left-0 before:top-3 before:h-5 before:w-0.5 before:bg-[#0284c7]">
             <div className="flex items-center gap-2 min-w-0">
               <Bell className="w-3.5 h-3.5 text-[#0284c7] shrink-0" />
-              <h2 className="font-display font-light text-sm text-foreground truncate">
+              <h2 className="font-display font-medium text-sm text-foreground truncate">
                 Avisos & Notas de Versão
               </h2>
               {unreadCount > 0 && (
@@ -762,7 +762,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                 <button
                   type="button"
                   onClick={handleMarkAllRead}
-                  className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground cursor-pointer"
+                  className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground cursor-pointer"
                 >
                   <CheckCheck className="w-3 h-3 text-emerald-500" />
                   <span>Lidas</span>
@@ -772,7 +772,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                 type="button"
                 onClick={() => loadHubOverview(true)}
                 disabled={hubLoading}
-                className="p-1 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-slate-700 dark:text-slate-200 cursor-pointer"
+                className="p-1 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-200 cursor-pointer"
                 title="Atualizar avisos"
               >
                 <RefreshCw className={`w-3 h-3 ${hubLoading ? 'animate-spin text-[#0284c7]' : ''}`} />
@@ -780,7 +780,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
             </div>
           </div>
 
-          <div className="shrink-0 px-3 py-1.5 border-b border-slate-200 dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233] flex flex-wrap items-center gap-1">
+          <div className="shrink-0 px-3 py-1.5 border-b border-slate-200 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] flex flex-wrap items-center gap-1">
             {[
               { id: 'all', label: 'Todas', count: notifications.length },
               {
@@ -804,7 +804,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                   className={`px-2 py-0.5 rounded font-mono text-[10px] font-semibold cursor-pointer border ${
                     active
                       ? 'bg-[#0284c7] text-white border-[#0284c7]'
-                      : 'bg-white dark:bg-[#0c1520] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#222f3e]'
+                      : 'bg-white dark:bg-[#222733] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#313b4c]'
                   }`}
                 >
                   {tab.label} ({tab.count})
@@ -820,7 +820,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                   return (
                     <div
                       key={faq.id}
-                      className="rounded border border-slate-300 dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233] overflow-hidden"
+                      className="rounded border border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] overflow-hidden"
                     >
                       <button
                         type="button"
@@ -828,7 +828,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                         className="w-full p-2.5 text-left flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <div className="min-w-0">
-                          <span className="inline-block px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800 mb-1">
+                          <span className="inline-block px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800 mb-1">
                             {faq.badge}
                           </span>
                           <div className="text-xs font-semibold text-foreground">{faq.question}</div>
@@ -836,7 +836,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                         {exp ? <ChevronDown className="w-3.5 h-3.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 shrink-0" />}
                       </button>
                       {exp && (
-                        <div className="px-2.5 pb-2.5 pt-1.5 border-t border-slate-200 dark:border-[#222f3e] bg-white dark:bg-[#0c1520] text-[11px] text-slate-700 dark:text-slate-200">
+                        <div className="px-2.5 pb-2.5 pt-1.5 border-t border-slate-200 dark:border-[#313b4c] bg-white dark:bg-[#222733] text-[11px] text-slate-700 dark:text-slate-200">
                           {faq.summary}
                         </div>
                       )}
@@ -850,8 +850,8 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                       key={notif.id}
                       className={`rounded border overflow-hidden ${
                         notif.is_read
-                          ? 'border-slate-300 dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233]'
-                          : 'border-[#0284c7] bg-sky-50 dark:bg-[#0a1929]'
+                          ? 'border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140]'
+                          : 'border-[#0284c7] bg-sky-50 dark:bg-[#102d40]'
                       }`}
                     >
                       <button
@@ -864,7 +864,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5 font-mono text-[9.5px]">
-                            <span className="px-1.5 py-0.2 rounded font-bold bg-white dark:bg-[#0c1520] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800">
+                            <span className="px-1.5 py-0.2 rounded font-bold bg-white dark:bg-[#222733] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800">
                               {notif.badge_label}
                             </span>
                             <span className="text-slate-600 dark:text-slate-400">{notif.published_at}</span>
@@ -874,7 +874,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                         {exp ? <ChevronDown className="w-3.5 h-3.5 shrink-0 mt-1" /> : <ChevronRight className="w-3.5 h-3.5 shrink-0 mt-1" />}
                       </button>
                       {exp && (
-                        <div className="px-2.5 pb-2.5 pt-2 border-t border-slate-200 dark:border-[#222f3e] bg-white dark:bg-[#0c1520] space-y-2 text-[11px] text-slate-700 dark:text-slate-200">
+                        <div className="px-2.5 pb-2.5 pt-2 border-t border-slate-200 dark:border-[#313b4c] bg-white dark:bg-[#222733] space-y-2 text-[11px] text-slate-700 dark:text-slate-200">
                           <p>{notif.summary}</p>
                           {notif.highlights?.length > 0 && (
                             <ul className="space-y-1">
@@ -906,14 +906,14 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
         {/* COLUNA DIREITA (8/12): RESUMO OPERACIONAL DO ESCRITÓRIO + AVALIAÇÃO POR VERSÃO */}
         <div className="lg:col-span-8 flex flex-col min-h-0 gap-3 overflow-y-auto pr-0.5">
           {/* BLOCO 1: RESUMO DO ESCRITÓRIO & EMPRESAS */}
-          <section className="bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] rounded-md flex flex-col shrink-0">
-            <div className="px-4 py-2.5 border-b border-slate-200 dark:border-[#222f3e] flex flex-wrap items-center justify-between gap-2 relative before:absolute before:left-0 before:top-3 before:h-5 before:w-0.5 before:bg-[#0284c7]">
+          <section className="bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] rounded-md flex flex-col shrink-0">
+            <div className="px-4 py-2.5 border-b border-slate-200 dark:border-[#313b4c] flex flex-wrap items-center justify-between gap-2 relative before:absolute before:left-0 before:top-3 before:h-5 before:w-0.5 before:bg-[#0284c7]">
               <div className="flex items-center gap-2">
                 <FolderOpen className="w-4 h-4 text-[#0284c7]" />
-                <h2 className="font-display font-light text-sm text-foreground">
+                <h2 className="font-display font-medium text-sm text-foreground">
                   Estado do Escritório ({ano}) & Empresas Carregadas
                 </h2>
-                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] font-bold">
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] font-bold">
                   {sortedEntidades.length}
                 </span>
               </div>
@@ -933,7 +933,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                   className={`px-2 py-0.5 rounded border cursor-pointer ${
                     entidadeFiltro === 'TODAS'
                       ? 'bg-[#0284c7] text-white border-[#0284c7] font-bold'
-                      : 'bg-slate-50 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#222f3e]'
+                      : 'bg-slate-50 dark:bg-[#293140] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#313b4c]'
                   }`}
                 >
                   Todas ({entidadesRows.length})
@@ -944,7 +944,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                   className={`px-2 py-0.5 rounded border cursor-pointer ${
                     entidadeFiltro === 'PENDENTES'
                       ? 'bg-[#0284c7] text-white border-[#0284c7] font-bold'
-                      : 'bg-slate-50 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#222f3e]'
+                      : 'bg-slate-50 dark:bg-[#293140] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#313b4c]'
                   }`}
                 >
                   Por Recolher ({entidadesRows.filter((r) => r.pendente).length})
@@ -952,7 +952,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                 <button
                   type="button"
                   onClick={loadOfficeSummary}
-                  className="p-1 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] cursor-pointer"
+                  className="p-1 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] cursor-pointer"
                   title="Atualizar resumo"
                 >
                   <RefreshCw className={`w-3 h-3 ${entidadesLoading ? 'animate-spin text-[#0284c7]' : ''}`} />
@@ -963,23 +963,23 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
             <div className="p-3 space-y-3">
               {/* 4 KPIs 100% Opacos */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
-                <div className="p-2.5 rounded border border-slate-300 dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233]">
+                <div className="p-2.5 rounded border border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140]">
                   <div className="text-[10px] text-slate-600 dark:text-slate-400">Pasta Ativa</div>
                   <div className="font-bold text-foreground truncate" title={resumoDestinos.pastaEvogex}>
                     {resumoDestinos.pastaEvogex}
                   </div>
                 </div>
-                <div className="p-2.5 rounded border border-slate-300 dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233]">
+                <div className="p-2.5 rounded border border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140]">
                   <div className="text-[10px] text-slate-600 dark:text-slate-400">Empresas</div>
                   <div className="font-bold text-foreground tabular-nums">{entidadesRows.length}</div>
                 </div>
-                <div className="p-2.5 rounded border border-slate-300 dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233]">
+                <div className="p-2.5 rounded border border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140]">
                   <div className="text-[10px] text-slate-600 dark:text-slate-400">Credenciais AT</div>
                   <div className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
                     {totalCredsOk} / {entidadesRows.length}
                   </div>
                 </div>
-                <div className="p-2.5 rounded border border-slate-300 dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233]">
+                <div className="p-2.5 rounded border border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140]">
                   <div className="text-[10px] text-slate-600 dark:text-slate-400">Faturas {ano}</div>
                   <div className="font-bold text-[#0284c7] dark:text-sky-300 tabular-nums">
                     {totalDocsAno.toLocaleString('pt-PT')}
@@ -988,7 +988,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
               </div>
 
               {sortedEntidades.length === 0 ? (
-                <div className="p-5 text-center border border-dashed border-slate-300 dark:border-[#222f3e] rounded-md bg-slate-50 dark:bg-[#132233] space-y-2">
+                <div className="p-5 text-center border border-dashed border-slate-300 dark:border-[#313b4c] rounded-md bg-slate-50 dark:bg-[#293140] space-y-2">
                   <p className="text-xs text-slate-700 dark:text-slate-300">
                     Ainda não existem empresas carregadas para este escritório.
                   </p>
@@ -1001,9 +1001,9 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="overflow-x-auto max-h-48 overflow-y-auto rounded border border-slate-300 dark:border-[#222f3e]">
+                <div className="overflow-x-auto max-h-48 overflow-y-auto rounded border border-slate-300 dark:border-[#313b4c]">
                   <table className="w-full text-left border-collapse text-xs font-mono">
-                    <thead className="bg-slate-100 dark:bg-[#132233] border-b border-slate-300 dark:border-[#222f3e] text-[10px] text-slate-700 dark:text-slate-300 sticky top-0 z-20">
+                    <thead className="bg-slate-100 dark:bg-[#293140] border-b border-slate-300 dark:border-[#313b4c] text-[10px] text-slate-700 dark:text-slate-300 sticky top-0 z-20">
                       <tr>
                         <th
                           onClick={() => {
@@ -1056,9 +1056,9 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                         <th className="py-2 px-3 text-right">Ações</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-[#1b2b3d] bg-white dark:bg-[#0c1520]">
+                    <tbody className="divide-y divide-slate-200 dark:divide-[#293140] bg-white dark:bg-[#222733]">
                       {sortedEntidades.slice(0, 25).map((r) => (
-                        <tr key={r.nif} className="hover:bg-slate-50 dark:hover:bg-[#132233]">
+                        <tr key={r.nif} className="hover:bg-slate-50 dark:hover:bg-[#293140]">
                           <td className="py-1.5 px-3">
                             <div className="font-semibold text-foreground truncate max-w-[220px]">
                               {maskPriv(r.nomecli, modoPrivacidade, 3)}
@@ -1071,8 +1071,8 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
                                 r.temCredenciais
-                                  ? 'bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
-                                  : 'bg-amber-50 dark:bg-[#241a08] text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700'
+                                  ? 'bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
+                                  : 'bg-amber-50 dark:bg-[#352811] text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700'
                               }`}
                             >
                               {r.temCredenciais ? 'Prontas' : 'Em falta'}
@@ -1088,7 +1088,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                               onClick={() =>
                                 r.docsAno > 0 ? onNavegarParaDados(r.nif, ano) : onNavigateTab('matriz')
                               }
-                              className="px-2 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800 text-[10px] font-bold cursor-pointer"
+                              className="px-2 py-0.5 rounded bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800 text-[10px] font-bold cursor-pointer"
                             >
                               {r.docsAno > 0 ? 'Ver Dados' : 'Importar'}
                             </button>
@@ -1103,19 +1103,19 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
           </section>
 
           {/* BLOCO 2: AVALIAÇÃO & FEEDBACK POR VERSÃO */}
-          <section className="bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] rounded-md flex flex-col shrink-0">
-            <div className="px-4 py-2.5 border-b border-slate-200 dark:border-[#222f3e] flex flex-wrap items-center justify-between gap-2 relative before:absolute before:left-0 before:top-3 before:h-5 before:w-0.5 before:bg-[#0284c7]">
+          <section className="bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] rounded-md flex flex-col shrink-0">
+            <div className="px-4 py-2.5 border-b border-slate-200 dark:border-[#313b4c] flex flex-wrap items-center justify-between gap-2 relative before:absolute before:left-0 before:top-3 before:h-5 before:w-0.5 before:bg-[#0284c7]">
               <div className="flex items-center gap-2">
                 <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                <h2 className="font-display font-light text-sm text-foreground">
+                <h2 className="font-display font-medium text-sm text-foreground">
                   Avaliação & Feedback por Versão
                 </h2>
-                <span className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800">
+                <span className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800">
                   {APP_VERSION}
                 </span>
               </div>
 
-              <div className="flex items-center bg-slate-100 dark:bg-[#132233] p-0.5 rounded border border-slate-300 dark:border-[#222f3e] text-[10px] font-mono">
+              <div className="flex items-center bg-slate-100 dark:bg-[#293140] p-0.5 rounded border border-slate-300 dark:border-[#313b4c] text-[10px] font-mono">
                 <button
                   type="button"
                   onClick={() => setFeedbackViewMode('form')}
@@ -1139,7 +1139,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
 
             {feedbackViewMode === 'form' ? (
               <form onSubmit={handleSubmitRating} className="p-3.5 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e]">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c]">
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] text-slate-700 dark:text-slate-300">Avaliação:</span>
                     <div className="flex items-center gap-1">
@@ -1179,7 +1179,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                         className={`px-2 py-0.5 rounded font-mono text-[10px] border cursor-pointer ${
                           versionContext === opt.id
                             ? 'bg-[#0284c7] text-white border-[#0284c7] font-bold'
-                            : 'bg-white dark:bg-[#0c1520] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#222f3e]'
+                            : 'bg-white dark:bg-[#222733] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#313b4c]'
                         }`}
                       >
                         {opt.label}
@@ -1202,8 +1202,8 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                         }
                         className={`px-2 py-0.5 rounded font-mono text-[10px] border cursor-pointer ${
                           selected
-                            ? 'bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border-[#0284c7] font-bold'
-                            : 'bg-slate-50 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#222f3e]'
+                            ? 'bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border-[#0284c7] font-bold'
+                            : 'bg-slate-50 dark:bg-[#293140] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#313b4c]'
                         }`}
                       >
                         {chip}
@@ -1217,7 +1217,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                   value={ratingComment}
                   onChange={(e) => setRatingComment(e.target.value)}
                   placeholder="Deixe a sua opinião ou sugestão de melhoria..."
-                  className="w-full px-3 py-2 rounded border border-slate-300 dark:border-[#222f3e] bg-slate-50 dark:bg-[#132233] text-xs text-foreground focus:outline-none focus:border-[#0284c7]"
+                  className="w-full px-3 py-2 rounded border border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] text-xs text-foreground focus:outline-none focus:border-[#0284c7]"
                 />
 
                 <label className="flex items-center gap-2 text-xs cursor-pointer">
@@ -1232,12 +1232,12 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                 {(wantsSupportContact || stars <= 2) && renderContactBox()}
 
                 {ratingError && (
-                  <div className="p-2 rounded bg-rose-50 dark:bg-[#290f14] border border-rose-400 text-rose-800 dark:text-rose-200 text-xs font-mono">
+                  <div className="p-2 rounded bg-rose-50 dark:bg-[#3b191f] border border-rose-400 text-rose-800 dark:text-rose-200 text-xs font-mono">
                     {ratingError}
                   </div>
                 )}
                 {ratingSuccess && (
-                  <div className="p-2 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 text-emerald-800 dark:text-emerald-200 text-xs font-mono">
+                  <div className="p-2 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-400 text-emerald-800 dark:text-emerald-200 text-xs font-mono">
                     {ratingSuccess}
                   </div>
                 )}
@@ -1263,9 +1263,9 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                     className="w-full sm:w-72"
                   />
                 </div>
-                <div className="overflow-auto max-h-[45vh] rounded border border-slate-300 dark:border-[#222f3e]">
+                <div className="overflow-auto max-h-[45vh] rounded border border-slate-300 dark:border-[#313b4c]">
                 <table className="w-full text-left border-collapse text-xs font-mono">
-                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233] border-b border-slate-300 dark:border-[#222f3e] text-[10px]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#293140] border-b border-slate-300 dark:border-[#313b4c] text-[10px]">
                     <tr>
                       <th
                         onClick={() => {
@@ -1329,7 +1329,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-[#1b2b3d] bg-white dark:bg-[#0c1520]">
+                  <tbody className="divide-y divide-slate-200 dark:divide-[#293140] bg-white dark:bg-[#222733]">
                     {unifiedFeedbackHistory.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="py-5 text-center text-slate-600 dark:text-slate-400">
@@ -1364,18 +1364,18 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
 
       {isReportModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-lg bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] shadow-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#222f3e] pb-3">
+          <div className="w-full max-w-lg rounded-lg bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#313b4c] pb-3">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#0284c7]" />
-                <h3 className="text-base font-display font-light text-foreground">
+                <h3 className="text-base font-display font-medium text-foreground">
                   Reportar Caso Prático ou Sugestão de Regra
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsReportModalOpen(false)}
-                className="p-1 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] cursor-pointer"
+                className="p-1 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1389,7 +1389,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                 <select
                   value={reportCategory}
                   onChange={(e) => setReportCategory(e.target.value)}
-                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground"
+                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground"
                 >
                   <option value="REGRA_EFATURA">Importador e-Fatura (Compras / Vendas)</option>
                   <option value="RECIBOS_VERDES">Recibos Verdes & Rendas</option>
@@ -1407,7 +1407,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                   value={reportSubject}
                   onChange={(e) => setReportSubject(e.target.value)}
                   placeholder="Ex.: Fatura específica não aparece nos anulados"
-                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground"
+                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground"
                 />
               </div>
               <div>
@@ -1419,7 +1419,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                   required
                   value={reportExpected}
                   onChange={(e) => setReportExpected(e.target.value)}
-                  className="w-full p-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground"
+                  className="w-full p-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground"
                 />
               </div>
               <div>
@@ -1430,7 +1430,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                   type="text"
                   value={reportActual}
                   onChange={(e) => setReportActual(e.target.value)}
-                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground"
+                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground"
                 />
               </div>
               <label className="flex items-center gap-2 cursor-pointer">
@@ -1444,13 +1444,13 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
               {reportWantsContact && renderContactBox()}
 
               {reportError && (
-                <div className="p-2 rounded bg-rose-50 dark:bg-[#290f14] border border-rose-400 text-rose-800 dark:text-rose-200 flex items-center gap-1.5">
+                <div className="p-2 rounded bg-rose-50 dark:bg-[#3b191f] border border-rose-400 text-rose-800 dark:text-rose-200 flex items-center gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{reportError}</span>
                 </div>
               )}
               {reportSuccess && (
-                <div className="p-2 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 text-emerald-800 dark:text-emerald-200">
+                <div className="p-2 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-400 text-emerald-800 dark:text-emerald-200">
                   {reportSuccess}
                 </div>
               )}
@@ -1459,7 +1459,7 @@ export const InicioHubView: React.FC<InicioHubViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsReportModalOpen(false)}
-                  className="px-3 py-1.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] cursor-pointer"
+                  className="px-3 py-1.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] cursor-pointer"
                 >
                   Cancelar
                 </button>

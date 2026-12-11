@@ -34,6 +34,7 @@ import {
 import { EmpresaSelectorCombobox } from './EmpresaSelectorCombobox';
 import { matchesUniversalSearch } from '../lib/tableSearch';
 import { AssistenteImportacaoPanel } from './AssistenteImportacaoPanel';
+import { TableSearchInput } from './ui/TableSearchInput';
 import {
   obterResumoDestinosConfigurados,
   abrirPastaNoExploradorNativo,
@@ -324,6 +325,8 @@ export function MapasResumoView({
   const [carregando, setCarregando] = useState<boolean>(false);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [feedbackExport, setFeedbackExport] = useState<string | null>(null);
+  const [exportandoExcel, setExportandoExcel] = useState<string | null>(null);
+  const [erroExport, setErroExport] = useState<string | null>(null);
 
   // Filtros equivalentes às Tabelas Dinâmicas do Excel
   const [mesFiltro, setMesFiltro] = useState<number | null>(null);
@@ -1598,11 +1601,13 @@ export function MapasResumoView({
   });
 
   const notificarExportacao = (msg: string) => {
+    setErroExport(null);
     setFeedbackExport(msg);
-    window.setTimeout(() => setFeedbackExport(null), 3500);
+    window.setTimeout(() => setFeedbackExport(null), 4000);
   };
 
-  const handleExportarMapaAtual = () => {
+  const handleExportarMapaAtual = async () => {
+    if (exportandoExcel) return;
     const sufixoNif = nifSelecionado || 'TODAS';
     const cvCode = tipoOperacao === 'compras' ? 'C' : 'V';
     const mapaSheet: Record<SubVistaMapa, () => ExcelSheetInput> = {
@@ -1613,53 +1618,93 @@ export function MapasResumoView({
       contagem: construirSheetContagem,
       retencoes_irs: construirSheetRetencoesIrs,
     };
-    const sheet = mapaSheet[subVista]();
-    const nome = `Mapa_${sheet.name.replace(/\s+/g, '_')}_${sufixoNif}_${cvCode}_${ano}.xlsx`;
-    exportarMapaUnicoXlsx(nome, sheet);
-    notificarExportacao(`Exportado: ${nome}`);
+    setErroExport(null);
+    setExportandoExcel('A gerar Excel...');
+    try {
+      const sheet = mapaSheet[subVista]();
+      const nome = `Mapa_${sheet.name.replace(/\s+/g, '_')}_${sufixoNif}_${cvCode}_${ano}.xlsx`;
+      await exportarMapaUnicoXlsx(nome, sheet, p => {
+        setExportandoExcel(`${p.label} (${p.current}/${p.total})`);
+      });
+      notificarExportacao(`Exportado: ${nome}`);
+    } catch (err) {
+      setErroExport(err instanceof Error ? err.message : 'Erro ao exportar mapa para Excel.');
+    } finally {
+      setExportandoExcel(null);
+    }
   };
 
-  const handleExportarTodosMapas = () => {
+  const handleExportarTodosMapas = async () => {
+    if (exportandoExcel) return;
     const sufixoNif = nifSelecionado || 'TODAS';
     const cvCode = tipoOperacao === 'compras' ? 'C' : 'V';
-    const folhas: ExcelSheetInput[] = [
-      construirSheetRecapitulativos(),
-      construirSheetResumoDocs(),
-      construirSheetPorTipoDoc(),
-      construirSheetPorDia(),
-      construirSheetContagem(),
-      construirSheetEfaturaDados(),
-      construirSheetRetencoesIrs(),
-    ];
-    const nome = `MapasResumo_Completo_${sufixoNif}_${cvCode}_${ano}.xlsx`;
-    exportarTodosMapasXlsx(nome, folhas);
-    notificarExportacao(`Livro completo (7 folhas) exportado: ${nome}`);
+    setErroExport(null);
+    setExportandoExcel('A preparar 7 mapas...');
+    try {
+      const folhas: ExcelSheetInput[] = [
+        construirSheetRecapitulativos(),
+        construirSheetResumoDocs(),
+        construirSheetPorTipoDoc(),
+        construirSheetPorDia(),
+        construirSheetContagem(),
+        construirSheetEfaturaDados(),
+        construirSheetRetencoesIrs(),
+      ];
+      const nome = `MapasResumo_Completo_${sufixoNif}_${cvCode}_${ano}.xlsx`;
+      await exportarTodosMapasXlsx(nome, folhas, p => {
+        setExportandoExcel(`${p.label} (${p.current}/${p.total})`);
+      });
+      notificarExportacao(`Livro completo (7 folhas) exportado: ${nome}`);
+    } catch (err) {
+      setErroExport(err instanceof Error ? err.message : 'Erro ao exportar todos os mapas para Excel.');
+    } finally {
+      setExportandoExcel(null);
+    }
   };
 
-  const handleExportarPorFornecedor = () => {
-    if (linhasResumoDocs.length === 0) return;
+  const handleExportarPorFornecedor = async () => {
+    if (exportandoExcel || linhasResumoDocs.length === 0) return;
     const sufixoNif = nifSelecionado || 'TODAS';
     const cvCode = tipoOperacao === 'compras' ? 'C' : 'V';
-    const docsExport: DocHorizontalExportRow[] = linhasResumoDocs.map(d => ({
-      contraparte_nif: modoPrivacidade ? mascararTexto(d.contraparte_nif) : d.contraparte_nif,
-      contraparte_nome: modoPrivacidade ? mascararTexto(d.contraparte_nome) : d.contraparte_nome,
-      tipo_doc: d.tipo_doc,
-      n_fatura: d.n_fatura,
-      data_emissao: d.data_emissao,
-      base_tributavel: d.base_tributavel,
-      total_iva: d.total_iva,
-      total_liquido: d.total_liquido,
-      base_ise: d.base_ise,
-      base_red: d.base_red,
-      iva_red: d.iva_red,
-      base_int: d.base_int,
-      iva_int: d.iva_int,
-      base_nor: d.base_nor,
-      iva_nor: d.iva_nor,
-    }));
-    const nome = `ResumoDocs_PorEntidade_${sufixoNif}_${cvCode}_${ano}.xlsx`;
-    exportarDivididoPorFornecedorXlsx(nome, nomeEntidadeCabecalho, ano, cvCode, docsExport);
-    notificarExportacao(`Exportado e dividido por entidade: ${nome}`);
+    setErroExport(null);
+    setExportandoExcel('A agrupar por entidade...');
+    try {
+      const docsExport: DocHorizontalExportRow[] = linhasResumoDocs.map(d => ({
+        contraparte_nif: modoPrivacidade ? mascararTexto(d.contraparte_nif) : d.contraparte_nif,
+        contraparte_nome: modoPrivacidade ? mascararTexto(d.contraparte_nome) : d.contraparte_nome,
+        tipo_doc: d.tipo_doc,
+        n_fatura: d.n_fatura,
+        data_emissao: d.data_emissao,
+        base_tributavel: d.base_tributavel,
+        total_iva: d.total_iva,
+        total_liquido: d.total_liquido,
+        base_ise: d.base_ise,
+        base_red: d.base_red,
+        iva_red: d.iva_red,
+        base_int: d.base_int,
+        iva_int: d.iva_int,
+        base_nor: d.base_nor,
+        iva_nor: d.iva_nor,
+      }));
+      const nome = `ResumoDocs_PorEntidade_${sufixoNif}_${cvCode}_${ano}.xlsx`;
+      await exportarDivididoPorFornecedorXlsx(
+        nome,
+        nomeEntidadeCabecalho,
+        ano,
+        cvCode,
+        docsExport,
+        p => {
+          setExportandoExcel(`${p.label} (${p.current}/${p.total})`);
+        }
+      );
+      notificarExportacao(`Exportado e dividido por entidade: ${nome}`);
+    } catch (err) {
+      setErroExport(
+        err instanceof Error ? err.message : 'Erro ao exportar mapas divididos por entidade.'
+      );
+    } finally {
+      setExportandoExcel(null);
+    }
   };
 
   const drilldownEntidadeParaResumoDocs = (nif: string) => {
@@ -1685,7 +1730,7 @@ export function MapasResumoView({
   ) => (
     <th
       onClick={() => handleSort(vista, col, defaultDir)}
-      className={`px-2.5 py-2 font-mono text-[10px] uppercase tracking-wider text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-[#132233] border-b border-[#d7e0ea] dark:border-[#222f3e] cursor-pointer hover:bg-slate-200 dark:hover:bg-[#1b2e45] transition-colors whitespace-nowrap select-none ${
+      className={`px-2.5 py-2 font-mono text-[10px] uppercase tracking-wider text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-[#293140] border-b border-[#d7e0ea] dark:border-[#313b4c] cursor-pointer hover:bg-slate-200 dark:hover:bg-[#293140] transition-colors whitespace-nowrap select-none ${
         align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
       }`}
       title={`Ordenar por ${label}`}
@@ -1705,10 +1750,10 @@ export function MapasResumoView({
           <span className="page-kicker text-[#0284c7] dark:text-sky-400 font-mono text-[9.5px] uppercase tracking-[0.2em] font-semibold block mb-0.5">
             MAPAS ANALÍTICOS · TABELAS DINÂMICAS & EXPORTAÇÃO EXCEL
           </span>
-          <h1 className="page-title text-lg sm:text-xl font-display font-light text-foreground tracking-[-0.015em] flex items-center flex-wrap gap-2">
+          <h1 className="page-title text-lg sm:text-xl font-display font-medium text-foreground tracking-[-0.015em] flex items-center flex-wrap gap-2">
             <BarChart3 className="w-5 h-5 text-[#0284c7] dark:text-sky-400 shrink-0" />
             <span>Mapas Resumo</span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border border-[#0284c7] dark:border-sky-700">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border border-[#0284c7] dark:border-sky-700">
               <Calendar className="w-3.5 h-3.5" />
               {ano} · {tipoOperacao === 'compras' ? 'Compras (C)' : 'Vendas (V)'}
             </span>
@@ -1717,8 +1762,30 @@ export function MapasResumoView({
 
         {/* Botões do Assistente, Exportação Excel & Atualização */}
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {exportandoExcel && (
+            <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] dark:border-sky-700 text-[#0369a1] dark:text-sky-200 text-[11px] font-mono font-semibold">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>{exportandoExcel}</span>
+            </div>
+          )}
+
+          {erroExport && (
+            <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-rose-50 dark:bg-[#3b191f] border border-rose-400 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-[11px] font-mono font-semibold">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{erroExport}</span>
+              <button
+                type="button"
+                onClick={() => setErroExport(null)}
+                className="p-0.5 hover:opacity-75 cursor-pointer"
+                title="Fechar aviso"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
           {feedbackExport && (
-            <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[11px] font-mono font-semibold">
+            <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-[#102e26] border border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[11px] font-mono font-semibold">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>{feedbackExport}</span>
             </div>
@@ -1729,7 +1796,7 @@ export function MapasResumoView({
             onClick={() => (assistenteAberto ? fecharAssistente() : abrirAssistente())}
             className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-bold transition shadow-xs cursor-pointer ${
               assistenteAberto
-                ? 'bg-[#eef2ff] dark:bg-[#162032] text-[#4338ca] dark:text-[#a5b4fc] border border-[#4f46e5] dark:border-[#6366f1]'
+                ? 'bg-[#eef2ff] dark:bg-[#1f2436] text-[#4338ca] dark:text-[#a5b4fc] border border-[#4f46e5] dark:border-[#6366f1]'
                 : 'bg-[#4f46e5] hover:bg-[#4338ca] text-white border border-[#4f46e5]'
             }`}
             title="Abrir ou fechar o Assistente Guiado Passo a Passo"
@@ -1740,9 +1807,9 @@ export function MapasResumoView({
 
           <button
             type="button"
-            onClick={handleExportarMapaAtual}
-            disabled={carregando}
-            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-semibold bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#152334] border border-[#d7e0ea] dark:border-[#222f3e] text-slate-800 dark:text-slate-100 transition cursor-pointer shadow-2xs"
+            onClick={() => void handleExportarMapaAtual()}
+            disabled={carregando || Boolean(exportandoExcel)}
+            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-semibold bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] text-slate-800 dark:text-slate-100 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
             title="Exportar apenas o mapa atualmente visível para Excel (.xlsx)"
           >
             <Download className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
@@ -1751,14 +1818,14 @@ export function MapasResumoView({
 
           <button
             type="button"
-            onClick={handleExportarPorFornecedor}
-            disabled={carregando || linhasResumoDocs.length === 0}
+            onClick={() => void handleExportarPorFornecedor()}
+            disabled={carregando || Boolean(exportandoExcel) || linhasResumoDocs.length === 0}
             className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-semibold border transition cursor-pointer shadow-2xs ${
-              linhasResumoDocs.length === 0
-                ? 'opacity-50 cursor-not-allowed bg-slate-100 dark:bg-[#101c2b] border-[#d7e0ea] dark:border-[#222f3e] text-slate-500'
+              linhasResumoDocs.length === 0 || Boolean(exportandoExcel)
+                ? 'opacity-50 cursor-not-allowed bg-slate-100 dark:bg-[#1b2029] border-[#d7e0ea] dark:border-[#313b4c] text-slate-500'
                 : subVista === 'resumo_docs'
                   ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white'
-                  : 'bg-emerald-50 dark:bg-[#091e1a] hover:bg-emerald-100 dark:hover:bg-[#0d2b25] border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
+                  : 'bg-emerald-50 dark:bg-[#102e26] hover:bg-emerald-100 dark:hover:bg-[#153d32] border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
             }`}
             title="Exportar Resumo Documentos dividido com 1 separador Excel por cada NIF"
           >
@@ -1768,9 +1835,9 @@ export function MapasResumoView({
 
           <button
             type="button"
-            onClick={handleExportarTodosMapas}
-            disabled={carregando}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-mono font-bold bg-[#0284c7] hover:bg-[#0369a1] border border-[#0284c7] text-white transition cursor-pointer shadow-xs"
+            onClick={() => void handleExportarTodosMapas()}
+            disabled={carregando || Boolean(exportandoExcel)}
+            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-mono font-bold bg-[#0284c7] hover:bg-[#0369a1] border border-[#0284c7] text-white transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
             title="Exportar todos os 7 mapas e tabelas para um único ficheiro Excel (.xlsx)"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -1781,7 +1848,7 @@ export function MapasResumoView({
             type="button"
             onClick={carregarDados}
             disabled={carregando}
-            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-semibold bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#152334] border border-[#d7e0ea] dark:border-[#222f3e] text-slate-800 dark:text-slate-100 transition cursor-pointer shadow-2xs"
+            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-semibold bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] text-slate-800 dark:text-slate-100 transition cursor-pointer shadow-2xs"
             title="Recarregar dados da base SQLite"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${carregando ? 'animate-spin text-[#0284c7]' : ''}`} />
@@ -1797,7 +1864,7 @@ export function MapasResumoView({
         <div className="flex-1 flex flex-col gap-2.5 min-w-0 min-h-0">
 
       {/* 2. Cartão de Controlos e Filtros Dinâmicos (4 Zonas Sincronizadas · 100% Opaco · Evo Grid) */}
-      <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-2.5 space-y-2 shadow-2xs shrink-0 overflow-visible before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
+      <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-2.5 space-y-2 shadow-2xs shrink-0 overflow-visible before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
         {/* Linha 1: Zona 1 (Destino) + Zona 2 (Fluxo & Empresas) + Zona 4 (Opções & Consultar) */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Zona 1: Pasta de Destino dos Dados */}
@@ -1806,14 +1873,14 @@ export function MapasResumoView({
             onClick={() => assistenteAberto && setPassoAssistente(1)}
             className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded border text-[11px] font-mono transition ${
               assistenteAberto && passoAssistente === 1
-                ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                : 'bg-slate-50 dark:bg-[#101c2b] border-[#d7e0ea] dark:border-[#1e344f]'
+                ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                : 'bg-slate-50 dark:bg-[#1b2029] border-[#d7e0ea] dark:border-[#313b4c]'
             }`}
           >
             {assistenteAberto && (
               <span
                 className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
-                  passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                  passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                 }`}
               >
                 ① Destino
@@ -1848,14 +1915,14 @@ export function MapasResumoView({
             onClick={() => assistenteAberto && setPassoAssistente(2)}
             className={`flex flex-wrap items-center gap-2 px-2 py-1 rounded border transition flex-1 min-w-0 ${
               assistenteAberto && passoAssistente === 2
-                ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                : 'bg-slate-50 dark:bg-[#101c2b] border-[#d7e0ea] dark:border-[#1e344f]'
+                ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                : 'bg-slate-50 dark:bg-[#1b2029] border-[#d7e0ea] dark:border-[#313b4c]'
             }`}
           >
             {assistenteAberto && (
               <span
                 className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                  passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                  passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                 }`}
               >
                 ② Empresas
@@ -1863,7 +1930,7 @@ export function MapasResumoView({
             )}
 
             {/* Alternador Compras (C) / Vendas (V) */}
-            <div className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] p-0.5 rounded border border-[#d7e0ea] dark:border-[#222f3e] shrink-0">
+            <div className="flex items-center space-x-1 bg-white dark:bg-[#222733] p-0.5 rounded border border-[#d7e0ea] dark:border-[#313b4c] shrink-0">
               <button
                 type="button"
                 data-evo-guide-target="op-compras"
@@ -1871,7 +1938,7 @@ export function MapasResumoView({
                 className={`py-1 px-2.5 text-xs font-mono rounded font-semibold transition cursor-pointer flex items-center space-x-1.5 ${
                   tipoOperacao === 'compras'
                     ? 'bg-[#0284c7] text-white shadow-2xs'
-                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162538]'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                 }`}
               >
                 <ShoppingCart className="w-3.5 h-3.5" />
@@ -1884,7 +1951,7 @@ export function MapasResumoView({
                 className={`py-1 px-2.5 text-xs font-mono rounded font-semibold transition cursor-pointer flex items-center space-x-1.5 ${
                   tipoOperacao === 'vendas'
                     ? 'bg-emerald-600 text-white shadow-2xs'
-                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162538]'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                 }`}
               >
                 <TrendingUp className="w-3.5 h-3.5" />
@@ -1915,13 +1982,13 @@ export function MapasResumoView({
                 dropdownClassName="w-96 md:w-[460px]"
                 align="left"
               />
-              <span className="text-[11px] font-mono text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1e344f] shrink-0 tabular-nums">
+              <span className="text-[11px] font-mono text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] shrink-0 tabular-nums">
                 {selecionadasAssistente.size}/{entidades.length}
               </span>
             </div>
 
             {/* Filtro DocsTrabalho (tDocsNãoAdmitidos) */}
-            <div className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] p-0.5 rounded border border-[#d7e0ea] dark:border-[#222f3e] shrink-0">
+            <div className="flex items-center space-x-1 bg-white dark:bg-[#222733] p-0.5 rounded border border-[#d7e0ea] dark:border-[#313b4c] shrink-0">
               {(
                 [
                   { id: 'todos', label: 'Todos Docs' },
@@ -1936,7 +2003,7 @@ export function MapasResumoView({
                   className={`px-2 py-1 text-[11px] font-mono rounded font-semibold transition cursor-pointer ${
                     filtroDocsTrabalho === opt.id
                       ? 'bg-slate-800 dark:bg-sky-500 text-white dark:text-slate-950'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162538]'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                   }`}
                 >
                   {opt.label}
@@ -1944,27 +2011,24 @@ export function MapasResumoView({
               ))}
             </div>
 
-            {/* Pesquisa Rápida */}
-            <div className="relative flex-1 min-w-[160px]">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-slate-500 dark:text-slate-400" />
-              <input
-                type="text"
-                value={pesquisa}
-                onChange={e => setPesquisa(e.target.value)}
-                placeholder="Filtrar NIF, nome ou n.º fatura..."
-                className="w-full pl-8 pr-7 py-1.5 text-xs font-mono bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded text-foreground placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:border-[#0284c7]"
-              />
-              {pesquisa && (
-                <button
-                  type="button"
-                  onClick={() => setPesquisa('')}
-                  className="absolute right-2 top-2 text-slate-500 hover:text-foreground cursor-pointer"
-                  title="Limpar pesquisa"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+            {/* Pesquisa Rápida Destacada */}
+            <TableSearchInput
+              value={pesquisa}
+              onChange={setPesquisa}
+              placeholder="Filtrar NIF, nome ou n.º fatura..."
+              count={
+                subVista === 'retencoes_irs'
+                  ? dadosRetencoesIrs.lista.length
+                  : docsEfaturaFiltrados.length
+              }
+              total={
+                subVista === 'retencoes_irs'
+                  ? docsRVBase.length
+                  : docsEfaturaHorizontais.length
+              }
+              className="flex-1 min-w-[180px]"
+              title="Pesquisa destacada em todas as colunas do mapa"
+            />
           </div>
 
           {/* Zona 4: Opções & Consultar */}
@@ -1973,14 +2037,14 @@ export function MapasResumoView({
             onClick={() => assistenteAberto && setPassoAssistente(4)}
             className={`flex items-center space-x-2 px-2 py-1 rounded border transition shrink-0 ${
               assistenteAberto && passoAssistente === 4
-                ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                : 'bg-slate-50 dark:bg-[#101c2b] border-[#d7e0ea] dark:border-[#1e344f]'
+                ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                : 'bg-slate-50 dark:bg-[#1b2029] border-[#d7e0ea] dark:border-[#313b4c]'
             }`}
           >
             {assistenteAberto && (
               <span
                 className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                  passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                  passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                 }`}
               >
                 ④ Consultar
@@ -1995,7 +2059,7 @@ export function MapasResumoView({
                 if (!assistenteAberto) abrirAssistente();
                 setPassoAssistente(4);
               }}
-              className="px-2 py-1.5 rounded border text-[11px] font-mono font-semibold flex items-center space-x-1 cursor-pointer transition bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#1a2d42] border-slate-300 dark:border-[#253a52] text-foreground"
+              className="px-2 py-1.5 rounded border text-[11px] font-mono font-semibold flex items-center space-x-1 cursor-pointer transition bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] border-slate-300 dark:border-[#313b4c] text-foreground"
               title="Abrir opções rápidas de vista e exportação no Assistente"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
@@ -2025,8 +2089,8 @@ export function MapasResumoView({
           onClick={() => assistenteAberto && setPassoAssistente(3)}
           className={`flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 rounded border transition ${
             assistenteAberto && passoAssistente === 3
-              ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-              : 'bg-slate-50 dark:bg-[#101c2b] border-[#d7e0ea] dark:border-[#1e344f]'
+              ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+              : 'bg-slate-50 dark:bg-[#1b2029] border-[#d7e0ea] dark:border-[#313b4c]'
           }`}
         >
           {/* Pílulas Temporais */}
@@ -2034,7 +2098,7 @@ export function MapasResumoView({
             {assistenteAberto && (
               <span
                 className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                  passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                  passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                 }`}
               >
                 ③ Período
@@ -2044,13 +2108,13 @@ export function MapasResumoView({
             {/* Seletor de Ano */}
             <div
               data-evo-guide-target="ano-selector"
-              className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] border border-[#0284c7] dark:border-sky-600 rounded px-2 py-0.5 shrink-0"
+              className="flex items-center space-x-1 bg-white dark:bg-[#222733] border border-[#0284c7] dark:border-sky-600 rounded px-2 py-0.5 shrink-0"
             >
               <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
               <button
                 type="button"
                 onClick={() => onAnoChange(ano - 1)}
-                className="p-0.5 rounded hover:bg-sky-200 dark:hover:bg-[#14304d] text-slate-800 dark:text-slate-100 cursor-pointer"
+                className="p-0.5 rounded hover:bg-sky-200 dark:hover:bg-[#153a52] text-slate-800 dark:text-slate-100 cursor-pointer"
                 title="Ano Anterior"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -2065,7 +2129,7 @@ export function MapasResumoView({
                 className={`p-0.5 rounded ${
                   ano >= anoAtual
                     ? 'opacity-30 cursor-not-allowed text-slate-400'
-                    : 'hover:bg-sky-200 dark:hover:bg-[#14304d] text-slate-800 dark:text-slate-100 cursor-pointer'
+                    : 'hover:bg-sky-200 dark:hover:bg-[#153a52] text-slate-800 dark:text-slate-100 cursor-pointer'
                 }`}
                 title="Ano Seguinte"
               >
@@ -2080,7 +2144,7 @@ export function MapasResumoView({
               className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold border transition cursor-pointer ${
                 mesFiltro === null && trimestreFiltro === null && (!mesesCustomAssistente || mesesCustomAssistente.size === 0 || mesesCustomAssistente.size === 12)
                   ? 'bg-[#0284c7] border-[#0284c7] text-white'
-                  : 'bg-white dark:bg-[#0c1520] border-[#d7e0ea] dark:border-[#222f3e] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162538]'
+                  : 'bg-white dark:bg-[#222733] border-[#d7e0ea] dark:border-[#313b4c] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
               }`}
             >
               Ano Todo
@@ -2094,7 +2158,7 @@ export function MapasResumoView({
                 className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold border transition cursor-pointer ${
                   mesFiltro === mesAtual && !mesesCustomAssistente
                     ? 'bg-[#0284c7] border-[#0284c7] text-white'
-                    : 'bg-white dark:bg-[#0c1520] border-[#d7e0ea] dark:border-[#222f3e] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162538]'
+                    : 'bg-white dark:bg-[#222733] border-[#d7e0ea] dark:border-[#313b4c] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                 }`}
               >
                 Mês Atual
@@ -2109,13 +2173,13 @@ export function MapasResumoView({
                 className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-semibold border transition cursor-pointer ${
                   trimestreFiltro === t
                     ? 'bg-[#0284c7] border-[#0284c7] text-white'
-                    : 'bg-white dark:bg-[#0c1520] border-[#d7e0ea] dark:border-[#222f3e] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162538]'
+                    : 'bg-white dark:bg-[#222733] border-[#d7e0ea] dark:border-[#313b4c] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                 }`}
               >
                 {t}T
               </button>
             ))}
-            <span className="h-3.5 w-px bg-[#d7e0ea] dark:bg-[#222f3e] mx-0.5" />
+            <span className="h-3.5 w-px bg-[#d7e0ea] dark:bg-[#313b4c] mx-0.5" />
             {MESES.map(m => {
               const ativoMes =
                 mesFiltro === m.num ||
@@ -2132,7 +2196,7 @@ export function MapasResumoView({
                   className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-semibold border transition cursor-pointer ${
                     ativoMes
                       ? 'bg-[#0284c7] border-[#0284c7] text-white'
-                      : 'bg-white dark:bg-[#0c1520] border-[#d7e0ea] dark:border-[#222f3e] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162538]'
+                      : 'bg-white dark:bg-[#222733] border-[#d7e0ea] dark:border-[#313b4c] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                   }`}
                 >
                   {m.nome}
@@ -2146,7 +2210,7 @@ export function MapasResumoView({
             <select
               value={filtroTipoDoc}
               onChange={e => setFiltroTipoDoc(e.target.value)}
-              className="px-2 py-1 rounded text-[11px] font-mono bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-none focus:border-[#0284c7]"
+              className="px-2 py-1 rounded text-[11px] font-mono bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-none focus:border-[#0284c7]"
               title="Filtrar por Tipo de Documento"
             >
               <option value="">Tipo Doc: (Tudo)</option>
@@ -2160,7 +2224,7 @@ export function MapasResumoView({
             <select
               value={filtroSetor}
               onChange={e => setFiltroSetor(e.target.value)}
-              className="px-2 py-1 rounded text-[11px] font-mono bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-none focus:border-[#0284c7]"
+              className="px-2 py-1 rounded text-[11px] font-mono bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-none focus:border-[#0284c7]"
               title="Filtrar por Atividade / Setor"
             >
               <option value="">Setor: (Tudo)</option>
@@ -2174,7 +2238,7 @@ export function MapasResumoView({
             <select
               value={filtroDiaSemana}
               onChange={e => setFiltroDiaSemana(e.target.value)}
-              className="px-2 py-1 rounded text-[11px] font-mono bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-none focus:border-[#0284c7]"
+              className="px-2 py-1 rounded text-[11px] font-mono bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] text-slate-800 dark:text-slate-100 cursor-pointer focus:outline-none focus:border-[#0284c7]"
               title="Filtrar por Dia da Semana"
             >
               <option value="">Dia Semana: (Tudo)</option>
@@ -2189,7 +2253,7 @@ export function MapasResumoView({
               <button
                 type="button"
                 onClick={() => setFiltroContraparteNif('')}
-                className="flex items-center space-x-1 px-2 py-1 rounded text-[11px] font-mono font-bold bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] text-[#0284c7] dark:text-sky-300 cursor-pointer"
+                className="flex items-center space-x-1 px-2 py-1 rounded text-[11px] font-mono font-bold bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] text-[#0284c7] dark:text-sky-300 cursor-pointer"
                 title="Remover filtro da contraparte selecionada"
               >
                 <span>
@@ -2203,7 +2267,7 @@ export function MapasResumoView({
               <button
                 type="button"
                 onClick={limparFiltros}
-                className="flex items-center space-x-1 px-2 py-1 rounded text-[11px] font-mono font-semibold bg-rose-50 dark:bg-[#240e14] border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-[#33131c] cursor-pointer"
+                className="flex items-center space-x-1 px-2 py-1 rounded text-[11px] font-mono font-semibold bg-rose-50 dark:bg-[#3b191f] border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-[#471e26] cursor-pointer"
               >
                 <FilterX className="w-3 h-3" />
                 <span>Limpar Filtros</span>
@@ -2215,7 +2279,7 @@ export function MapasResumoView({
 
       {/* 3. Barra das 6 Sub-Vistas + Totais Executivos */}
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex flex-wrap items-center gap-1 bg-white dark:bg-[#0c1520] p-1 rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs">
+        <div className="flex flex-wrap items-center gap-1 bg-white dark:bg-[#222733] p-1 rounded-md border border-[#d7e0ea] dark:border-[#313b4c] shadow-2xs">
           {SUB_VISTAS.map(tab => {
             const Icon = tab.icon;
             const ativo = subVista === tab.id;
@@ -2227,7 +2291,7 @@ export function MapasResumoView({
                 className={`px-2.5 py-1.5 rounded text-xs font-mono font-semibold flex items-center space-x-1.5 transition cursor-pointer ${
                   ativo
                     ? 'bg-[#0284c7] text-white shadow-2xs'
-                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#152334]'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -2239,7 +2303,7 @@ export function MapasResumoView({
 
         {/* Opções específicas da sub-vista ativa */}
         {subVista === 'resumo_docs' && (
-          <label className="flex items-center space-x-2 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] text-xs font-mono text-slate-800 dark:text-slate-100 cursor-pointer">
+          <label className="flex items-center space-x-2 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] text-xs font-mono text-slate-800 dark:text-slate-100 cursor-pointer">
             <input
               type="checkbox"
               checked={agruparPorFornecedor}
@@ -2252,7 +2316,7 @@ export function MapasResumoView({
 
         {subVista === 'retencoes_irs' && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] p-1 rounded-md border border-[#d7e0ea] dark:border-[#222f3e]">
+            <div className="flex items-center space-x-1 bg-white dark:bg-[#222733] p-1 rounded-md border border-[#d7e0ea] dark:border-[#313b4c]">
               {(
                 [
                   { id: 'emitidos', label: 'Omitir Anulados' },
@@ -2269,7 +2333,7 @@ export function MapasResumoView({
                       ? btn.id === 'anulados'
                         ? 'bg-rose-600 text-white'
                         : 'bg-[#0284c7] text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#152334]'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                   }`}
                 >
                   {btn.label}
@@ -2280,7 +2344,7 @@ export function MapasResumoView({
             <select
               value={filtroTipoRV}
               onChange={e => setFiltroTipoRV(e.target.value as 'todos' | 'rv' | 'rendas')}
-              className="px-2 py-1.5 rounded-md text-[11px] font-mono bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] text-slate-800 dark:text-slate-100 cursor-pointer"
+              className="px-2 py-1.5 rounded-md text-[11px] font-mono bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] text-slate-800 dark:text-slate-100 cursor-pointer"
             >
               <option value="todos">Tipo: Todos (RV + Rendas)</option>
               <option value="rv">Só Recibos Verdes</option>
@@ -2293,7 +2357,7 @@ export function MapasResumoView({
       {/* 4. Faixa de Totais Dinâmicos no Topo (100% Opaco · Equivalente Linha 12 GETPIVOTDATA) */}
       {subVista !== 'contagem' && subVista !== 'retencoes_irs' && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 shrink-0">
-          <div className="bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-md px-3 py-2 shadow-2xs">
+          <div className="bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-md px-3 py-2 shadow-2xs">
             <span className="text-[10px] font-mono uppercase text-slate-600 dark:text-slate-300 block">
               Documentos
             </span>
@@ -2301,7 +2365,7 @@ export function MapasResumoView({
               {totaisEfatura.docs.toLocaleString('pt-PT')}
             </span>
           </div>
-          <div className="bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-md px-3 py-2 shadow-2xs">
+          <div className="bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-md px-3 py-2 shadow-2xs">
             <span className="text-[10px] font-mono uppercase text-slate-600 dark:text-slate-300 block">
               Base Tributável
             </span>
@@ -2309,7 +2373,7 @@ export function MapasResumoView({
               {formatarMoeda(totaisEfatura.base_tributavel)} €
             </span>
           </div>
-          <div className="bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-md px-3 py-2 shadow-2xs">
+          <div className="bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-md px-3 py-2 shadow-2xs">
             <span className="text-[10px] font-mono uppercase text-slate-600 dark:text-slate-300 block">
               Total IVA
             </span>
@@ -2317,7 +2381,7 @@ export function MapasResumoView({
               {formatarMoeda(totaisEfatura.total_iva)} €
             </span>
           </div>
-          <div className="bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] dark:border-sky-700 rounded-md px-3 py-2 shadow-2xs">
+          <div className="bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] dark:border-sky-700 rounded-md px-3 py-2 shadow-2xs">
             <span className="text-[10px] font-mono uppercase text-[#0369a1] dark:text-sky-300 font-semibold block">
               Total Líquido
             </span>
@@ -2325,7 +2389,7 @@ export function MapasResumoView({
               {formatarMoeda(totaisEfatura.total_liquido)} €
             </span>
           </div>
-          <div className="bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-md px-3 py-2 shadow-2xs">
+          <div className="bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-md px-3 py-2 shadow-2xs">
             <span className="text-[10px] font-mono uppercase text-slate-600 dark:text-slate-300 block">
               Base Isenta
             </span>
@@ -2333,7 +2397,7 @@ export function MapasResumoView({
               {formatarMoeda(totaisEfatura.base_ise)} €
             </span>
           </div>
-          <div className="bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-md px-3 py-2 shadow-2xs">
+          <div className="bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-md px-3 py-2 shadow-2xs">
             <span className="text-[10px] font-mono uppercase text-slate-600 dark:text-slate-300 block">
               Base 23% / IVA 23%
             </span>
@@ -2345,7 +2409,7 @@ export function MapasResumoView({
       )}
 
       {erroCarga && (
-        <div className="bg-rose-50 dark:bg-[#240e14] border border-rose-300 dark:border-rose-800 rounded-md px-3 py-2 flex items-center space-x-2 text-xs font-mono text-rose-800 dark:text-rose-200 shrink-0">
+        <div className="bg-rose-50 dark:bg-[#3b191f] border border-rose-300 dark:border-rose-800 rounded-md px-3 py-2 flex items-center space-x-2 text-xs font-mono text-rose-800 dark:text-rose-200 shrink-0">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{erroCarga}</span>
         </div>
@@ -2356,8 +2420,8 @@ export function MapasResumoView({
         {subVista === 'contagem' ? (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 flex-1 min-h-0 overflow-y-auto">
             {/* Cartão Esquerdo: E-FATURA */}
-            <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] flex flex-col overflow-hidden shadow-2xs">
-              <div className="px-3.5 py-2.5 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#101c2b] flex items-center justify-between">
+            <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] flex flex-col overflow-hidden shadow-2xs">
+              <div className="px-3.5 py-2.5 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#1b2029] flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-wider text-[#0284c7] dark:text-sky-400 font-bold block">
                     Contagem de Documentos
@@ -2366,26 +2430,26 @@ export function MapasResumoView({
                     E-FATURA ({ano})
                   </h3>
                 </div>
-                <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] dark:border-sky-700 text-xs font-mono font-bold text-[#0369a1] dark:text-sky-300 tabular-nums">
+                <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] dark:border-sky-700 text-xs font-mono font-bold text-[#0369a1] dark:text-sky-300 tabular-nums">
                   {contagemDocumentos.grandTotalEf.toLocaleString('pt-PT')} docs
                 </span>
               </div>
               <div className="flex-1 overflow-auto">
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#293140]">
                     <tr>
-                      <th className="px-3 py-2 text-left font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]">
+                      <th className="px-3 py-2 text-left font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#313b4c]">
                         Mês
                       </th>
                       {contagemDocumentos.colunasSituacaoEf.map(sit => (
                         <th
                           key={sit}
-                          className="px-3 py-2 text-right font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]"
+                          className="px-3 py-2 text-right font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#313b4c]"
                         >
                           {sit}
                         </th>
                       ))}
-                      <th className="px-3 py-2 text-right font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#132233] text-slate-900 dark:text-white border-b border-[#d7e0ea] dark:border-[#222f3e]">
+                      <th className="px-3 py-2 text-right font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#293140] text-slate-900 dark:text-white border-b border-[#d7e0ea] dark:border-[#313b4c]">
                         Total Geral
                       </th>
                     </tr>
@@ -2404,7 +2468,7 @@ export function MapasResumoView({
                       contagemDocumentos.linhasEf.map(row => (
                         <tr
                           key={row.mes}
-                          className="border-b border-slate-200 dark:border-[#1c2b3d] hover:bg-slate-50 dark:hover:bg-[#132233]"
+                          className="border-b border-slate-200 dark:border-[#313b4c] hover:bg-slate-50 dark:hover:bg-[#293140]"
                         >
                           <td className="px-3 py-2 font-mono font-semibold text-slate-800 dark:text-slate-100">
                             {row.labelMes}
@@ -2426,7 +2490,7 @@ export function MapasResumoView({
                   </tbody>
                   {contagemDocumentos.linhasEf.length > 0 && (
                     <tfoot className="sticky bottom-0 z-10">
-                      <tr className="bg-slate-100 dark:bg-[#132233] border-t-2 border-[#0284c7]">
+                      <tr className="bg-slate-100 dark:bg-[#293140] border-t-2 border-[#0284c7]">
                         <td className="px-3 py-2 font-mono font-bold text-slate-900 dark:text-white">
                           Total Geral
                         </td>
@@ -2449,8 +2513,8 @@ export function MapasResumoView({
             </div>
 
             {/* Cartão Direito: RECIBOS ELETRÓNICOS */}
-            <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] flex flex-col overflow-hidden shadow-2xs">
-              <div className="px-3.5 py-2.5 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#101c2b] flex items-center justify-between">
+            <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] flex flex-col overflow-hidden shadow-2xs">
+              <div className="px-3.5 py-2.5 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#1b2029] flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-bold block">
                     Contagem de Documentos
@@ -2459,26 +2523,26 @@ export function MapasResumoView({
                     RECIBOS ELETRÓNICOS ({ano})
                   </h3>
                 </div>
-                <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 dark:border-emerald-700 text-xs font-mono font-bold text-emerald-800 dark:text-emerald-200 tabular-nums">
+                <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-400 dark:border-emerald-700 text-xs font-mono font-bold text-emerald-800 dark:text-emerald-200 tabular-nums">
                   {contagemDocumentos.grandTotalRv.toLocaleString('pt-PT')} docs
                 </span>
               </div>
               <div className="flex-1 overflow-auto">
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#293140]">
                     <tr>
-                      <th className="px-3 py-2 text-left font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]">
+                      <th className="px-3 py-2 text-left font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#313b4c]">
                         Mês Emissão
                       </th>
                       {contagemDocumentos.colunasSituacaoRv.map(sit => (
                         <th
                           key={sit}
-                          className="px-3 py-2 text-right font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]"
+                          className="px-3 py-2 text-right font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#313b4c]"
                         >
                           {sit}
                         </th>
                       ))}
-                      <th className="px-3 py-2 text-right font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#132233] text-slate-900 dark:text-white border-b border-[#d7e0ea] dark:border-[#222f3e]">
+                      <th className="px-3 py-2 text-right font-mono text-[10px] uppercase bg-slate-100 dark:bg-[#293140] text-slate-900 dark:text-white border-b border-[#d7e0ea] dark:border-[#313b4c]">
                         Total Geral
                       </th>
                     </tr>
@@ -2497,7 +2561,7 @@ export function MapasResumoView({
                       contagemDocumentos.linhasRv.map(row => (
                         <tr
                           key={row.mes}
-                          className="border-b border-slate-200 dark:border-[#1c2b3d] hover:bg-slate-50 dark:hover:bg-[#132233]"
+                          className="border-b border-slate-200 dark:border-[#313b4c] hover:bg-slate-50 dark:hover:bg-[#293140]"
                         >
                           <td className="px-3 py-2 font-mono font-semibold text-slate-800 dark:text-slate-100">
                             {row.labelMes}
@@ -2519,7 +2583,7 @@ export function MapasResumoView({
                   </tbody>
                   {contagemDocumentos.linhasRv.length > 0 && (
                     <tfoot className="sticky bottom-0 z-10">
-                      <tr className="bg-slate-100 dark:bg-[#132233] border-t-2 border-emerald-600">
+                      <tr className="bg-slate-100 dark:bg-[#293140] border-t-2 border-emerald-600">
                         <td className="px-3 py-2 font-mono font-bold text-slate-900 dark:text-white">
                           Total Geral
                         </td>
@@ -2543,12 +2607,12 @@ export function MapasResumoView({
           </div>
         ) : (
           /* Cartão único com tabela de largura total para as restantes 5 sub-vistas */
-          <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] flex-1 flex flex-col min-h-0 overflow-hidden shadow-2xs">
+          <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] flex-1 flex flex-col min-h-0 overflow-hidden shadow-2xs">
             <div className="flex-1 overflow-auto">
               {/* SUB-VISTA 1: RECAPITULATIVOS */}
               {subVista === 'recapitulativos' && (
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#293140]">
                     <tr>
                       {renderThSortable('recapitulativos', 'contraparte_nif', 'NIF Entidade', 'left', 'asc')}
                       {renderThSortable('recapitulativos', 'contraparte_nome', 'Nome Contraparte', 'left', 'asc')}
@@ -2582,7 +2646,7 @@ export function MapasResumoView({
                         <tr
                           key={`${row.contraparte_nif}_${row.contraparte_nome}`}
                           onClick={() => drilldownEntidadeParaResumoDocs(row.contraparte_nif)}
-                          className="border-b border-slate-200 dark:border-[#1c2b3d] hover:bg-sky-50 dark:hover:bg-[#132233] cursor-pointer transition-colors"
+                          className="border-b border-slate-200 dark:border-[#313b4c] hover:bg-sky-50 dark:hover:bg-[#293140] cursor-pointer transition-colors"
                           title="Clique para abrir o extrato de documentos desta entidade"
                         >
                           <td className="px-2.5 py-1.5 font-mono text-slate-800 dark:text-slate-200 whitespace-nowrap">
@@ -2630,7 +2694,7 @@ export function MapasResumoView({
                   </tbody>
                   {linhasRecapitulativos.length > 0 && (
                     <tfoot className="sticky bottom-0 z-10">
-                      <tr className="bg-slate-100 dark:bg-[#132233] border-t-2 border-[#0284c7] font-mono font-bold text-slate-900 dark:text-white">
+                      <tr className="bg-slate-100 dark:bg-[#293140] border-t-2 border-[#0284c7] font-mono font-bold text-slate-900 dark:text-white">
                         <td className="px-2.5 py-2" colSpan={2}>
                           Total Geral ({linhasRecapitulativos.length} entidades)
                         </td>
@@ -2654,7 +2718,7 @@ export function MapasResumoView({
               {/* SUB-VISTA 2: RESUMO DOCUMENTOS */}
               {subVista === 'resumo_docs' && (
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#293140]">
                     <tr>
                       {renderThSortable('resumo_docs', 'contraparte_nif', 'NIF', 'left', 'asc')}
                       {renderThSortable('resumo_docs', 'contraparte_nome', 'Nome Contraparte', 'left', 'asc')}
@@ -2691,7 +2755,7 @@ export function MapasResumoView({
                           return (
                             <tr
                               key={`sub_${item.nif}_${idx}`}
-                              className="bg-sky-50 dark:bg-[#0a1929] border-b border-sky-200 dark:border-sky-900 font-mono font-bold text-[#0369a1] dark:text-sky-300"
+                              className="bg-sky-50 dark:bg-[#102d40] border-b border-sky-200 dark:border-sky-900 font-mono font-bold text-[#0369a1] dark:text-sky-300"
                             >
                               <td className="px-2.5 py-1.5" colSpan={5}>
                                 Subtotal · {modoPrivacidade ? mascararTexto(item.nif) : item.nif} —{' '}
@@ -2715,8 +2779,8 @@ export function MapasResumoView({
                         return (
                           <tr
                             key={d.id_documento}
-                            className={`border-b border-slate-200 dark:border-[#1c2b3d] hover:bg-slate-50 dark:hover:bg-[#132233] ${
-                              d.situacao === 'Anulado' ? 'bg-rose-50 dark:bg-[#240e14]' : ''
+                            className={`border-b border-slate-200 dark:border-[#313b4c] hover:bg-slate-50 dark:hover:bg-[#293140] ${
+                              d.situacao === 'Anulado' ? 'bg-rose-50 dark:bg-[#3b191f]' : ''
                             }`}
                           >
                             <td className="px-2.5 py-1.5 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
@@ -2756,7 +2820,7 @@ export function MapasResumoView({
                   </tbody>
                   {linhasResumoDocs.length > 0 && (
                     <tfoot className="sticky bottom-0 z-10">
-                      <tr className="bg-slate-100 dark:bg-[#132233] border-t-2 border-[#0284c7] font-mono font-bold text-slate-900 dark:text-white">
+                      <tr className="bg-slate-100 dark:bg-[#293140] border-t-2 border-[#0284c7] font-mono font-bold text-slate-900 dark:text-white">
                         <td className="px-2.5 py-2" colSpan={5}>
                           Total Geral ({totaisEfatura.docs} documentos)
                         </td>
@@ -2779,7 +2843,7 @@ export function MapasResumoView({
               {/* SUB-VISTA 3: POR TIPO DOC (13 COLUNAS + DOCS) */}
               {subVista === 'por_tipo' && (
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#293140]">
                     <tr>
                       {renderThSortable('por_tipo', 'tipo_doc', 'Tipo Doc', 'left', 'asc')}
                       {renderThSortable('por_tipo', 'docs', 'Docs')}
@@ -2809,12 +2873,12 @@ export function MapasResumoView({
                       linhasPorTipoDoc.map(row => (
                         <tr
                           key={row.tipo_doc}
-                          className="border-b border-slate-200 dark:border-[#1c2b3d] hover:bg-slate-50 dark:hover:bg-[#132233]"
+                          className="border-b border-slate-200 dark:border-[#313b4c] hover:bg-slate-50 dark:hover:bg-[#293140]"
                         >
                           <td className="px-2.5 py-2 font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                             {row.tipo_doc}
                             {isDocTrabalho(row.tipo_doc) && (
-                              <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-[#241a08] border border-amber-400 dark:border-amber-700 text-amber-800 dark:text-amber-200 text-[9px]">
+                              <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-[#352811] border border-amber-400 dark:border-amber-700 text-amber-800 dark:text-amber-200 text-[9px]">
                                 Doc Trabalho
                               </span>
                             )}
@@ -2839,7 +2903,7 @@ export function MapasResumoView({
                   </tbody>
                   {linhasPorTipoDoc.length > 0 && (
                     <tfoot className="sticky bottom-0 z-10">
-                      <tr className="bg-slate-100 dark:bg-[#132233] border-t-2 border-[#0284c7] font-mono font-bold text-slate-900 dark:text-white">
+                      <tr className="bg-slate-100 dark:bg-[#293140] border-t-2 border-[#0284c7] font-mono font-bold text-slate-900 dark:text-white">
                         <td className="px-2.5 py-2">Total Geral</td>
                         <td className="px-2.5 py-2 text-right tabular-nums">{totaisEfatura.docs}</td>
                         <td className="px-2.5 py-2 text-right tabular-nums">{formatarMoeda(totaisEfatura.base_tributavel)}</td>
@@ -2864,7 +2928,7 @@ export function MapasResumoView({
               {/* SUB-VISTA 4: POR DIA */}
               {subVista === 'por_dia' && (
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#293140]">
                     <tr>
                       {renderThSortable('por_dia', 'data_emissao', 'Data Emissão', 'left', 'desc')}
                       {renderThSortable('por_dia', 'dia_semana', 'Dia', 'center', 'asc')}
@@ -2892,13 +2956,13 @@ export function MapasResumoView({
                       linhasPorDia.map(row => (
                         <tr
                           key={row.data_emissao}
-                          className="border-b border-slate-200 dark:border-[#1c2b3d] hover:bg-slate-50 dark:hover:bg-[#132233]"
+                          className="border-b border-slate-200 dark:border-[#313b4c] hover:bg-slate-50 dark:hover:bg-[#293140]"
                         >
                           <td className="px-2.5 py-1.5 font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
                             {formatarDataPt(row.data_emissao)}
                           </td>
                           <td className="px-2.5 py-1.5 text-center font-mono">
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-[10px] text-slate-700 dark:text-slate-200 uppercase">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[10px] text-slate-700 dark:text-slate-200 uppercase">
                               {row.dia_semana || '-'}
                             </span>
                           </td>
@@ -2919,7 +2983,7 @@ export function MapasResumoView({
                   </tbody>
                   {linhasPorDia.length > 0 && (
                     <tfoot className="sticky bottom-0 z-10">
-                      <tr className="bg-slate-100 dark:bg-[#132233] border-t-2 border-[#0284c7] font-mono font-bold text-slate-900 dark:text-white">
+                      <tr className="bg-slate-100 dark:bg-[#293140] border-t-2 border-[#0284c7] font-mono font-bold text-slate-900 dark:text-white">
                         <td className="px-2.5 py-2" colSpan={2}>
                           Total Geral ({linhasPorDia.length} dias)
                         </td>
@@ -2943,7 +3007,7 @@ export function MapasResumoView({
               {/* SUB-VISTA 5: RESUMO RETENÇÕES IRS */}
               {subVista === 'retencoes_irs' && (
                 <table className="w-full border-collapse text-xs">
-                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#293140]">
                     <tr>
                       {renderThSortable('retencoes_irs', 'nif', 'NIF Entidade', 'left', 'asc')}
                       {renderThSortable('retencoes_irs', 'nome', 'Nome Emitente / Contraparte', 'left', 'asc')}
@@ -2968,7 +3032,7 @@ export function MapasResumoView({
                       dadosRetencoesIrs.lista.map(row => (
                         <tr
                           key={`${row.nif}_${row.nome}`}
-                          className="border-b border-slate-200 dark:border-[#1c2b3d] hover:bg-slate-50 dark:hover:bg-[#132233]"
+                          className="border-b border-slate-200 dark:border-[#313b4c] hover:bg-slate-50 dark:hover:bg-[#293140]"
                         >
                           <td className="px-3 py-2 font-mono text-slate-800 dark:text-slate-200 whitespace-nowrap">
                             {modoPrivacidade ? mascararTexto(row.nif) : row.nif}
@@ -3000,7 +3064,7 @@ export function MapasResumoView({
                   </tbody>
                   {dadosRetencoesIrs.lista.length > 0 && (
                     <tfoot className="sticky bottom-0 z-10">
-                      <tr className="bg-slate-100 dark:bg-[#132233] border-t-2 border-[#0284c7] font-mono font-bold text-slate-900 dark:text-white">
+                      <tr className="bg-slate-100 dark:bg-[#293140] border-t-2 border-[#0284c7] font-mono font-bold text-slate-900 dark:text-white">
                         <td className="px-3 py-2" colSpan={2}>
                           Total Geral ({dadosRetencoesIrs.lista.length} entidades)
                         </td>
@@ -3087,7 +3151,7 @@ export function MapasResumoView({
                       className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border transition cursor-pointer ${
                         subVista === tab.id
                           ? 'bg-[#0284c7] text-white border-[#0284c7]'
-                          : 'bg-white dark:bg-[#111827] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#334155]'
+                          : 'bg-white dark:bg-[#1b2029] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#313b4c]'
                       }`}
                     >
                       {tab.label}
@@ -3115,7 +3179,7 @@ export function MapasResumoView({
                       className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border transition cursor-pointer ${
                         filtroDocsTrabalho === opt.id
                           ? 'bg-slate-800 dark:bg-sky-500 text-white dark:text-slate-950 border-slate-800 dark:border-sky-500'
-                          : 'bg-white dark:bg-[#111827] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#334155]'
+                          : 'bg-white dark:bg-[#1b2029] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#313b4c]'
                       }`}
                     >
                       {opt.label}
@@ -3124,7 +3188,7 @@ export function MapasResumoView({
                 </div>
               </div>
 
-              <div className="pt-1 border-t border-[#cbd5e1] dark:border-[#2a3a54] space-y-1.5">
+              <div className="pt-1 border-t border-[#cbd5e1] dark:border-[#313b4c] space-y-1.5">
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                   Exportação Rápida Excel
                 </span>
@@ -3133,7 +3197,7 @@ export function MapasResumoView({
                     type="button"
                     onClick={handleExportarMapaAtual}
                     disabled={carregando}
-                    className="px-2 py-1.5 rounded text-[10px] font-mono font-semibold border border-[#cbd5e1] dark:border-[#334155] bg-white dark:bg-[#111827] hover:bg-slate-100 dark:hover:bg-[#1e293b] text-slate-800 dark:text-slate-200 flex items-center justify-center space-x-1 cursor-pointer"
+                    className="px-2 py-1.5 rounded text-[10px] font-mono font-semibold border border-[#cbd5e1] dark:border-[#313b4c] bg-white dark:bg-[#1b2029] hover:bg-slate-100 dark:hover:bg-[#293140] text-slate-800 dark:text-slate-200 flex items-center justify-center space-x-1 cursor-pointer"
                   >
                     <Download className="w-3 h-3 text-[#0284c7] dark:text-sky-400" />
                     <span>Mapa Atual</span>

@@ -287,8 +287,8 @@ export function EvoVirtualPointerProvider({ children }: { children: ReactNode })
                 aria-live="polite"
                 className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[2147483645] pointer-events-none rounded-full px-4 py-1.5 text-[11px] font-mono font-semibold shadow-lg flex items-center gap-2 ${
                   statusNotice === "on"
-                    ? "bg-amber-50 dark:bg-[#231908] border border-amber-500 text-amber-950 dark:text-amber-100"
-                    : "bg-white dark:bg-[#0c1520] border border-border text-foreground"
+                    ? "bg-amber-50 dark:bg-[#352811] border border-amber-500 text-amber-950 dark:text-amber-100"
+                    : "bg-white dark:bg-[#222733] border border-border text-foreground"
                 }`}
               >
                 <span

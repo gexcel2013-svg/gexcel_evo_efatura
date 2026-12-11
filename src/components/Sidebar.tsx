@@ -187,13 +187,13 @@ export function Sidebar({
   return (
     <>
       {/* Barra Superior Mobile (< md) */}
-      <header className="md:hidden w-full h-12 px-2.5 bg-white dark:bg-[#0c1520] text-card-foreground border-b border-border flex items-center justify-between gap-2 shrink-0 select-none z-30">
+      <header className="md:hidden w-full h-12 px-2.5 bg-white dark:bg-[#222733] text-card-foreground border-b border-border flex items-center justify-between gap-2 shrink-0 select-none z-30">
         <div className="flex items-center space-x-2 min-w-0">
           <button
             type="button"
             onClick={() => setMobileDrawerOpen(true)}
             aria-label="Abrir menu de navegação"
-            className="h-8 w-8 rounded-md border border-slate-300 dark:border-[#253a52] bg-slate-50 dark:bg-[#132233] flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1a2c40] cursor-pointer shrink-0"
+            className="h-8 w-8 rounded-md border border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140] cursor-pointer shrink-0"
           >
             <Menu className="w-4 h-4" />
           </button>
@@ -205,7 +205,7 @@ export function Sidebar({
             />
           </div>
           <div className="flex flex-col min-w-0">
-            <span className="font-display font-light text-[13px] leading-tight tracking-tight text-foreground truncate">
+            <span className="font-display font-medium text-[13px] leading-tight tracking-tight text-foreground truncate">
               <span className="text-[#0284c7] dark:text-[#38bdf8]">evo</span>Gex<span className="text-[8px] font-normal ml-[1px] text-[#0284c7] dark:text-[#38bdf8]">.com</span> · e-Fatura
             </span>
             <span className="text-[8px] font-mono uppercase tracking-widest text-slate-600 dark:text-slate-400 leading-tight truncate">
@@ -217,13 +217,13 @@ export function Sidebar({
         <div className="flex items-center space-x-1.5 shrink-0">
           <span
             title={`Empresas selecionadas: ${selectedCount} de ${totalCount}`}
-            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] text-[10px] font-mono font-semibold text-[#0284c7] dark:text-sky-400 tabular-nums"
+            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[10px] font-mono font-semibold text-[#0284c7] dark:text-sky-400 tabular-nums"
           >
             {selectedCount}/{totalCount}
           </span>
           <span
             title={apiOnline ? 'Centro de Dados OK' : 'Centro Desligado'}
-            className="h-7 px-1.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] flex items-center justify-center"
+            className="h-7 px-1.5 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] flex items-center justify-center"
           >
             <span className={`w-2 h-2 rounded-full ${apiOnline ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
           </span>
@@ -234,8 +234,8 @@ export function Sidebar({
               title={modoPrivacidade ? 'Desativar Modo Demonstração' : 'Ativar Modo Demonstração'}
               className={`h-8 w-8 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
                 modoPrivacidade
-                  ? 'bg-amber-100 dark:bg-[#241a08] border-amber-400 dark:border-amber-700 text-amber-700 dark:text-amber-300'
-                  : 'border-slate-300 dark:border-[#253a52] bg-slate-50 dark:bg-[#132233] text-slate-700 dark:text-slate-300'
+                  ? 'bg-amber-100 dark:bg-[#352811] border-amber-400 dark:border-amber-700 text-amber-700 dark:text-amber-300'
+                  : 'border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] text-slate-700 dark:text-slate-300'
               }`}
             >
               {modoPrivacidade ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -245,7 +245,7 @@ export function Sidebar({
             type="button"
             onClick={onToggleTheme}
             title={theme === 'dark' ? 'Modo Claro' : 'Modo Escuro'}
-            className="h-8 w-8 rounded-md border border-slate-300 dark:border-[#253a52] bg-slate-50 dark:bg-[#132233] flex items-center justify-center text-slate-700 dark:text-slate-300 cursor-pointer"
+            className="h-8 w-8 rounded-md border border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] flex items-center justify-center text-slate-700 dark:text-slate-300 cursor-pointer"
           >
             {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
@@ -259,16 +259,16 @@ export function Sidebar({
             className="fixed inset-0 bg-slate-950/60"
             onClick={() => setMobileDrawerOpen(false)}
           />
-          <aside className="relative w-[285px] max-w-[85vw] h-full bg-white dark:bg-[#0c1520] text-card-foreground border-r border-border flex flex-col justify-between z-10 shadow-2xl">
+          <aside className="relative w-[285px] max-w-[85vw] h-full bg-white dark:bg-[#222733] text-card-foreground border-r border-border flex flex-col justify-between z-10 shadow-2xl">
             {/* Topo Drawer */}
-            <div className="p-3 border-b border-border/80 bg-white dark:bg-[#0c1520]">
+            <div className="p-3 border-b border-border/80 bg-white dark:bg-[#222733]">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2.5 overflow-hidden">
                   <div className="w-8 h-8 rounded-lg bg-white border border-border flex items-center justify-center p-0.5 shadow-sm shrink-0 overflow-hidden">
                     <img src="/evogex_simbolo_fundo_branco.png" alt="evoGex.com" className="w-full h-full object-contain" />
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="font-display font-light text-sm tracking-tight text-foreground truncate">
+                    <span className="font-display font-medium text-sm tracking-tight text-foreground truncate">
                       <span className="text-[#0284c7] dark:text-[#38bdf8]">evo</span>Gex<span className="text-[8.5px] font-normal ml-[1px] text-[#0284c7] dark:text-[#38bdf8]">.com</span> · e-Fatura
                     </span>
                     <span className="text-[9px] font-mono uppercase tracking-widest text-slate-700 dark:text-slate-300">
@@ -280,7 +280,7 @@ export function Sidebar({
                   type="button"
                   onClick={() => setMobileDrawerOpen(false)}
                   aria-label="Fechar menu"
-                  className="p-1.5 rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#132233] cursor-pointer shrink-0"
+                  className="p-1.5 rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140] cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -288,7 +288,7 @@ export function Sidebar({
 
               {centrosDisponiveis.length === 1 && (
                 <div
-                  className="mt-2.5 px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800 text-[11px] font-mono font-semibold text-foreground truncate"
+                  className="mt-2.5 px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 text-[11px] font-mono font-semibold text-foreground truncate"
                   title={centrosDisponiveis[0].pasta_evogex || centrosDisponiveis[0].nome}
                 >
                   {centrosDisponiveis[0].id !== 'escritorio-principal' ? `${centrosDisponiveis[0].id} · ` : ''}
@@ -301,7 +301,7 @@ export function Sidebar({
                   <select
                     value={centroAtivoId || centrosDisponiveis[0]?.id || ''}
                     onChange={e => onSelecionarCentro(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] text-xs font-mono font-semibold text-foreground cursor-pointer focus:outline-none"
+                    className="w-full px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] text-xs font-mono font-semibold text-foreground cursor-pointer focus:outline-none"
                   >
                     {centrosDisponiveis.map(c => (
                       <option key={c.id} value={c.id}>
@@ -312,7 +312,7 @@ export function Sidebar({
                 </div>
               )}
 
-              <div className="mt-3 p-2.5 rounded-md bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] text-xs shadow-2xs">
+              <div className="mt-3 p-2.5 rounded-md bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-xs shadow-2xs">
                 <div className="flex items-center justify-between font-mono text-[10.5px]">
                   <span className="text-slate-700 dark:text-slate-300 flex items-center">
                     <CheckSquare className="w-3 h-3 mr-1 text-[#0284c7] dark:text-sky-400" />
@@ -322,7 +322,7 @@ export function Sidebar({
                     {selectedCount} de {totalCount}
                   </span>
                 </div>
-                <div className="mt-1.5 w-full bg-slate-200 dark:bg-[#1b2b3d] h-1 rounded-full overflow-hidden">
+                <div className="mt-1.5 w-full bg-slate-200 dark:bg-[#293140] h-1 rounded-full overflow-hidden">
                   <div
                     className="bg-[#0284c7] dark:bg-sky-500 h-full transition-all duration-300"
                     style={{ width: `${totalCount > 0 ? (selectedCount / totalCount) * 100 : 0}%` }}
@@ -346,7 +346,7 @@ export function Sidebar({
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                       isActive
                         ? 'bg-[#0284c7] text-white shadow-xs border border-[#0284c7]'
-                        : 'bg-slate-50 hover:bg-slate-100 dark:bg-[#13202e] dark:hover:bg-[#1a2c40] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-[#2b415a]'
+                        : 'bg-slate-50 hover:bg-slate-100 dark:bg-[#1f242f] dark:hover:bg-[#293140] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-[#313b4c]'
                     }`}
                   >
                     <div className="flex items-center space-x-2.5 overflow-hidden">
@@ -356,10 +356,10 @@ export function Sidebar({
                     {item.badge && (
                       <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
                         item.badgeTone === 'warning'
-                          ? 'bg-amber-100 dark:bg-[#241a08] text-amber-800 dark:text-amber-300 border border-amber-400 dark:border-amber-700 font-bold'
+                          ? 'bg-amber-100 dark:bg-[#352811] text-amber-800 dark:text-amber-300 border border-amber-400 dark:border-amber-700 font-bold'
                           : isActive
                             ? 'bg-[#0369a1] text-white font-bold border border-sky-300'
-                            : 'bg-white dark:bg-[#1a2c3f] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-[#304764]'
+                            : 'bg-white dark:bg-[#293140] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-[#313b4c]'
                       }`}>
                         {item.badge}
                       </span>
@@ -368,12 +368,12 @@ export function Sidebar({
                 );
               })}
 
-              <div className="pt-2 border-t border-slate-200 dark:border-[#222f3e]">
+              <div className="pt-2 border-t border-slate-200 dark:border-[#313b4c]">
                 <a
                   href={painelUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-md text-xs font-semibold transition cursor-pointer bg-slate-100 hover:bg-sky-50 dark:bg-[#132233] dark:hover:bg-[#0a1929] text-slate-700 hover:text-[#0284c7] dark:text-slate-200 dark:hover:text-sky-400 border border-slate-300 dark:border-[#253a52]"
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-md text-xs font-semibold transition cursor-pointer bg-slate-100 hover:bg-sky-50 dark:bg-[#293140] dark:hover:bg-[#102d40] text-slate-700 hover:text-[#0284c7] dark:text-slate-200 dark:hover:text-sky-400 border border-slate-300 dark:border-[#313b4c]"
                 >
                   <div className="flex items-center space-x-2.5 overflow-hidden">
                     <LayoutGrid className="w-4 h-4 shrink-0 text-[#0284c7] dark:text-sky-400" />
@@ -385,10 +385,10 @@ export function Sidebar({
             </nav>
 
             {/* Rodapé Drawer */}
-            <div className="p-3 border-t border-border/80 space-y-2.5 bg-white dark:bg-[#0c1520]">
-              <div className="p-1.5 rounded-md bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] flex items-center justify-between space-x-2">
+            <div className="p-3 border-t border-border/80 space-y-2.5 bg-white dark:bg-[#222733]">
+              <div className="p-1.5 rounded-md bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] flex items-center justify-between space-x-2">
                 <div className="flex items-center space-x-2 overflow-hidden min-w-0">
-                  <div className="w-5 h-5 rounded-full flex items-center justify-center font-mono font-bold text-[10px] shrink-0 bg-sky-100 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-400 border border-sky-300 dark:border-sky-800">
+                  <div className="w-5 h-5 rounded-full flex items-center justify-center font-mono font-bold text-[10px] shrink-0 bg-sky-100 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-400 border border-sky-300 dark:border-sky-800">
                     {currentUser?.nome ? currentUser.nome.charAt(0).toUpperCase() : <User className="w-3 h-3" />}
                   </div>
                   <span className="text-[11px] font-mono truncate text-foreground font-semibold">
@@ -396,14 +396,14 @@ export function Sidebar({
                   </span>
                 </div>
                 <div className="flex items-center shrink-0 space-x-1.5">
-                  <span className="text-[8.5px] font-mono uppercase px-1.5 py-0.5 rounded font-bold text-[#0284c7] dark:text-sky-300 bg-sky-100 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800">
+                  <span className="text-[8.5px] font-mono uppercase px-1.5 py-0.5 rounded font-bold text-[#0284c7] dark:text-sky-300 bg-sky-100 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800">
                     {currentUser?.role === 'superadmin' ? 'DEV' : currentUser?.role === 'subutilizador' ? 'OPERADOR' : 'ADMIN'}
                   </span>
                   <button
                     type="button"
                     onClick={logout}
                     title="Terminar Sessão"
-                    className="h-6 w-6 rounded flex items-center justify-center bg-white dark:bg-[#0c1520] hover:bg-rose-100 dark:hover:bg-[#2a1218] text-slate-700 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 border border-slate-300 dark:border-[#253a52] transition-colors cursor-pointer shrink-0"
+                    className="h-6 w-6 rounded flex items-center justify-center bg-white dark:bg-[#222733] hover:bg-rose-100 dark:hover:bg-[#3b191f] text-slate-700 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 border border-slate-300 dark:border-[#313b4c] transition-colors cursor-pointer shrink-0"
                   >
                     <LogOut className="w-3 h-3" />
                   </button>
@@ -440,12 +440,12 @@ export function Sidebar({
 
       {/* Barra Lateral Desktop Canónica (>= md) */}
       <aside
-        className={`h-screen hidden md:flex bg-white dark:bg-[#0c1520] text-card-foreground border-r border-border flex-col justify-between transition-all duration-300 select-none z-30 shrink-0 ${
+        className={`h-screen hidden md:flex bg-white dark:bg-[#222733] text-card-foreground border-r border-border flex-col justify-between transition-all duration-300 select-none z-30 shrink-0 ${
           collapsed ? 'w-16' : 'w-[280px]'
         }`}
       >
       {/* 1. Topo: Logótipo e Título da Aplicação */}
-      <div className="p-3 border-b border-border/80 bg-white dark:bg-[#0c1520]">
+      <div className="p-3 border-b border-border/80 bg-white dark:bg-[#222733]">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2.5 overflow-hidden">
             <div className="w-8 h-8 rounded-lg bg-white border border-border flex items-center justify-center p-0.5 shadow-sm shrink-0 overflow-hidden">
@@ -457,7 +457,7 @@ export function Sidebar({
             </div>
             {!collapsed && (
               <div className="flex flex-col min-w-0">
-                <span className="font-display font-light text-sm tracking-tight text-foreground truncate">
+                <span className="font-display font-medium text-sm tracking-tight text-foreground truncate">
                   <span className="text-[#0284c7] dark:text-[#38bdf8]">evo</span>Gex<span className="text-[8.5px] font-normal ml-[1px] text-[#0284c7] dark:text-[#38bdf8]">.com</span> · e-Fatura
                 </span>
                 <span className="text-[9px] font-mono uppercase tracking-widest text-slate-700 dark:text-slate-300">
@@ -469,7 +469,7 @@ export function Sidebar({
           <button
             onClick={toggleCollapsed}
             title={collapsed ? "Expandir Menu" : "Recolher Menu"}
-            className="p-1 rounded-md text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-100 dark:hover:bg-[#132233] transition-colors shrink-0 cursor-pointer"
+            className="p-1 rounded-md text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-100 dark:hover:bg-[#293140] transition-colors shrink-0 cursor-pointer"
           >
             {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
@@ -478,7 +478,7 @@ export function Sidebar({
         {/* Escritório Ativo (Selo quando único ou Seletor quando existem 2+ escritórios) */}
         {!collapsed && centrosDisponiveis.length === 1 && (
           <div
-            className="mt-2.5 px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800 text-[11px] font-mono font-semibold text-foreground truncate"
+            className="mt-2.5 px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 text-[11px] font-mono font-semibold text-foreground truncate"
             title={centrosDisponiveis[0].pasta_evogex || centrosDisponiveis[0].nome}
           >
             {centrosDisponiveis[0].id !== 'escritorio-principal' ? `${centrosDisponiveis[0].id} · ` : ''}
@@ -491,7 +491,7 @@ export function Sidebar({
             <select
               value={centroAtivoId || centrosDisponiveis[0]?.id || ''}
               onChange={e => onSelecionarCentro(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] text-xs font-mono font-semibold text-foreground cursor-pointer focus:outline-none"
+              className="w-full px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] text-xs font-mono font-semibold text-foreground cursor-pointer focus:outline-none"
               title="Alternar entre os Escritórios licenciados"
             >
               {centrosDisponiveis.map(c => (
@@ -505,7 +505,7 @@ export function Sidebar({
 
         {/* Resumo da Seleção de Empresas (100% Opaco) */}
         {!collapsed && (
-          <div className="mt-3 p-2.5 rounded-md bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] text-xs shadow-2xs">
+          <div className="mt-3 p-2.5 rounded-md bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-xs shadow-2xs">
             <div className="flex items-center justify-between font-mono text-[10.5px]">
               <span className="text-slate-700 dark:text-slate-300 flex items-center">
                 <CheckSquare className="w-3 h-3 mr-1 text-[#0284c7] dark:text-sky-400" />
@@ -515,7 +515,7 @@ export function Sidebar({
                 {selectedCount} de {totalCount}
               </span>
             </div>
-            <div className="mt-1.5 w-full bg-slate-200 dark:bg-[#1b2b3d] h-1 rounded-full overflow-hidden">
+            <div className="mt-1.5 w-full bg-slate-200 dark:bg-[#293140] h-1 rounded-full overflow-hidden">
               <div 
                 className="bg-[#0284c7] dark:bg-sky-500 h-full transition-all duration-300"
                 style={{ width: `${totalCount > 0 ? (selectedCount / totalCount) * 100 : 0}%` }}
@@ -537,7 +537,7 @@ export function Sidebar({
               className={`w-full flex items-center px-3 py-2 rounded-md text-xs font-semibold transition cursor-pointer ${
                 isActive
                   ? 'bg-[#0284c7] text-white shadow-xs border border-[#0284c7]'
-                  : 'bg-slate-50 hover:bg-slate-100 dark:bg-[#13202e] dark:hover:bg-[#1a2c40] text-slate-700 hover:text-foreground dark:text-slate-200 border border-slate-300 dark:border-[#2b415a]'
+                  : 'bg-slate-50 hover:bg-slate-100 dark:bg-[#1f242f] dark:hover:bg-[#293140] text-slate-700 hover:text-foreground dark:text-slate-200 border border-slate-300 dark:border-[#313b4c]'
               } ${collapsed ? 'justify-center px-0' : 'justify-between'}`}
             >
               <div className="flex items-center space-x-2.5 overflow-hidden">
@@ -549,10 +549,10 @@ export function Sidebar({
               {!collapsed && item.badge && (
                 <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
                   item.badgeTone === 'warning'
-                    ? 'bg-amber-100 dark:bg-[#241a08] text-amber-800 dark:text-amber-300 border border-amber-400 dark:border-amber-700 font-bold'
+                    ? 'bg-amber-100 dark:bg-[#352811] text-amber-800 dark:text-amber-300 border border-amber-400 dark:border-amber-700 font-bold'
                     : isActive 
                       ? 'bg-[#0369a1] text-white font-bold border border-sky-300' 
-                      : 'bg-white dark:bg-[#1a2c3f] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-[#304764]'
+                      : 'bg-white dark:bg-[#293140] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-[#313b4c]'
                 }`}>
                   {item.badge}
                 </span>
@@ -562,11 +562,11 @@ export function Sidebar({
         })}
 
         {/* Atalho Direto para o Painel Central (EVO-00) e Espelho Suporte (EVO-12) */}
-        <div className="pt-2 border-t border-slate-200 dark:border-[#222f3e] space-y-1.5">
+        <div className="pt-2 border-t border-slate-200 dark:border-[#313b4c] space-y-1.5">
           <a
             href={suporteUrl}
             title="Partilhar carteira num Espelho Temporário Hetzner ou gerir via PIN Técnico"
-            className={`w-full flex items-center px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer bg-sky-50 hover:bg-sky-100 dark:bg-[#0a1929] dark:hover:bg-[#13263a] text-sky-900 dark:text-sky-200 border border-sky-300 dark:border-sky-700 ${
+            className={`w-full flex items-center px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer bg-sky-50 hover:bg-sky-100 dark:bg-[#102d40] dark:hover:bg-[#153a52] text-sky-900 dark:text-sky-200 border border-sky-300 dark:border-sky-700 ${
               collapsed ? 'justify-center px-0' : 'justify-between'
             }`}
           >
@@ -583,7 +583,7 @@ export function Sidebar({
             target="_blank"
             rel="noopener noreferrer"
             title="Abrir Painel Principal evoGex.com"
-            className={`w-full flex items-center px-3 py-2 rounded-md text-xs font-semibold transition cursor-pointer bg-slate-100 hover:bg-sky-50 dark:bg-[#132233] dark:hover:bg-[#0a1929] text-slate-700 hover:text-[#0284c7] dark:text-slate-200 dark:hover:text-sky-400 border border-slate-300 dark:border-[#253a52] ${
+            className={`w-full flex items-center px-3 py-2 rounded-md text-xs font-semibold transition cursor-pointer bg-slate-100 hover:bg-sky-50 dark:bg-[#293140] dark:hover:bg-[#102d40] text-slate-700 hover:text-[#0284c7] dark:text-slate-200 dark:hover:text-sky-400 border border-slate-300 dark:border-[#313b4c] ${
               collapsed ? 'justify-center px-0' : 'justify-between'
             }`}
           >
@@ -599,17 +599,17 @@ export function Sidebar({
       </nav>
 
       {/* 3. Rodapé Integrado (100% Opaco) */}
-      <div className="p-3 border-t border-border/80 space-y-2.5 bg-white dark:bg-[#0c1520]">
+      <div className="p-3 border-t border-border/80 space-y-2.5 bg-white dark:bg-[#222733]">
         
         {/* Operador Autenticado / Terminar Sessão */}
         <div
           title={currentUser ? `Sessão ativa: ${currentUser.nome} (${currentUser.username})` : 'Sessão autenticada'}
-          className={`p-1.5 rounded-md bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] flex items-center ${
+          className={`p-1.5 rounded-md bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] flex items-center ${
             collapsed ? 'flex-col space-y-1.5 justify-center' : 'justify-between space-x-2'
           }`}
         >
           <div className="flex items-center space-x-2 overflow-hidden min-w-0">
-            <div className="w-5 h-5 rounded-full flex items-center justify-center font-mono font-bold text-[10px] shrink-0 bg-sky-100 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-400 border border-sky-300 dark:border-sky-800">
+            <div className="w-5 h-5 rounded-full flex items-center justify-center font-mono font-bold text-[10px] shrink-0 bg-sky-100 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-400 border border-sky-300 dark:border-sky-800">
               {currentUser?.nome ? currentUser.nome.charAt(0).toUpperCase() : <User className="w-3 h-3" />}
             </div>
             {!collapsed && (
@@ -620,7 +620,7 @@ export function Sidebar({
           </div>
           <div className={`flex items-center shrink-0 ${collapsed ? '' : 'space-x-1.5'}`}>
             {!collapsed && (
-              <span className="text-[8.5px] font-mono uppercase px-1.5 py-0.5 rounded font-bold text-[#0284c7] dark:text-sky-300 bg-sky-100 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800">
+              <span className="text-[8.5px] font-mono uppercase px-1.5 py-0.5 rounded font-bold text-[#0284c7] dark:text-sky-300 bg-sky-100 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800">
                 {currentUser?.role === 'superadmin' ? 'DEV' : currentUser?.role === 'subutilizador' ? 'OPERADOR' : 'ADMIN'}
               </span>
             )}
@@ -628,7 +628,7 @@ export function Sidebar({
               type="button"
               onClick={logout}
               title="Terminar Sessão"
-              className="h-6 w-6 rounded flex items-center justify-center bg-white dark:bg-[#0c1520] hover:bg-rose-100 dark:hover:bg-[#2a1218] text-slate-700 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 border border-slate-300 dark:border-[#253a52] hover:border-rose-400 dark:hover:border-rose-700 transition-colors cursor-pointer shrink-0"
+              className="h-6 w-6 rounded flex items-center justify-center bg-white dark:bg-[#222733] hover:bg-rose-100 dark:hover:bg-[#3b191f] text-slate-700 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 border border-slate-300 dark:border-[#313b4c] hover:border-rose-400 dark:hover:border-rose-700 transition-colors cursor-pointer shrink-0"
             >
               <LogOut className="w-3 h-3" />
             </button>
@@ -667,11 +667,11 @@ export function Sidebar({
         {/* Controlos de Zoom e Alternador de Tema */}
         <div className={`flex items-center ${collapsed ? 'flex-col space-y-2' : 'justify-between'} pt-1`}>
           {!collapsed ? (
-            <div className="flex items-center space-x-1 border border-slate-300 dark:border-[#253a52] rounded-lg p-0.5 bg-slate-50 dark:bg-[#132233] shadow-2xs">
+            <div className="flex items-center space-x-1 border border-slate-300 dark:border-[#313b4c] rounded-lg p-0.5 bg-slate-50 dark:bg-[#293140] shadow-2xs">
               <button
                 onClick={onZoomOut}
                 title="Diminuir Zoom (-5%)"
-                className="h-6 w-6 rounded flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#1c314a] transition-colors cursor-pointer"
+                className="h-6 w-6 rounded flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#293140] transition-colors cursor-pointer"
               >
                 <ZoomOut className="w-3 h-3" />
               </button>
@@ -685,7 +685,7 @@ export function Sidebar({
               <button
                 onClick={onZoomIn}
                 title="Aumentar Zoom (+5%)"
-                className="h-6 w-6 rounded flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#1c314a] transition-colors cursor-pointer"
+                className="h-6 w-6 rounded flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#293140] transition-colors cursor-pointer"
               >
                 <ZoomIn className="w-3 h-3" />
               </button>
@@ -695,14 +695,14 @@ export function Sidebar({
               <button
                 onClick={onZoomIn}
                 title={`Aumentar Zoom (${Math.round(zoomLevel * 100)}%)`}
-                className="h-6 w-6 rounded flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#1c314a] transition-colors cursor-pointer"
+                className="h-6 w-6 rounded flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#293140] transition-colors cursor-pointer"
               >
                 <ZoomIn className="w-3 h-3" />
               </button>
               <button
                 onClick={onZoomOut}
                 title={`Diminuir Zoom (${Math.round(zoomLevel * 100)}%)`}
-                className="h-6 w-6 rounded flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#1c314a] transition-colors cursor-pointer"
+                className="h-6 w-6 rounded flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#293140] transition-colors cursor-pointer"
               >
                 <ZoomOut className="w-3 h-3" />
               </button>
@@ -717,8 +717,8 @@ export function Sidebar({
               : "Ativar Modo Demonstração (Ofuscar NIFs e Nomes com ■) · Ctrl+Shift+P"}
             className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               modoPrivacidade
-                ? 'bg-amber-100 dark:bg-[#241a08] border-amber-400 dark:border-amber-700 text-amber-700 dark:text-amber-300'
-                : 'border-slate-300 dark:border-[#253a52] bg-slate-50 dark:bg-[#132233] text-slate-700 dark:text-slate-300 hover:text-foreground'
+                ? 'bg-amber-100 dark:bg-[#352811] border-amber-400 dark:border-amber-700 text-amber-700 dark:text-amber-300'
+                : 'border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] text-slate-700 dark:text-slate-300 hover:text-foreground'
             }`}
           >
             {modoPrivacidade ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -735,8 +735,8 @@ export function Sidebar({
             }
             className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               virtualPointerActive
-                ? 'border-amber-500 bg-amber-100 dark:bg-[#2a1d06] text-amber-900 dark:text-amber-200'
-                : 'border-slate-300 dark:border-[#253a52] bg-slate-50 dark:bg-[#132233] text-slate-700 dark:text-slate-300 hover:text-foreground'
+                ? 'border-amber-500 bg-amber-100 dark:bg-[#352811] text-amber-900 dark:text-amber-200'
+                : 'border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] text-slate-700 dark:text-slate-300 hover:text-foreground'
             }`}
           >
             <MousePointer2 className="w-4 h-4" />
@@ -744,8 +744,8 @@ export function Sidebar({
 
           <button
             onClick={onToggleTheme}
-            title={theme === 'dark' ? 'Mudar para Modo Claro (Ardósia)' : 'Mudar para Modo Escuro (Cyber Navy)'}
-            className="h-8 w-8 rounded-lg border border-slate-300 dark:border-[#253a52] bg-slate-50 dark:bg-[#132233] flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-foreground transition-colors cursor-pointer shrink-0"
+            title={theme === 'dark' ? 'Mudar para Claro Alto Contraste' : 'Mudar para Escuro Grafite Suave'}
+            className="h-8 w-8 rounded-lg border border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#293140] flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-foreground transition-colors cursor-pointer shrink-0"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -795,7 +795,7 @@ export function MobileBottomNav({ activeTab, onSelectTab, totalCount, startHubUn
   return (
     <nav
       aria-label="Navegação Mobile"
-      className="md:hidden w-full bg-white dark:bg-[#0c1520] border-t border-border shrink-0 z-30 grid grid-cols-6 h-14 select-none"
+      className="md:hidden w-full bg-white dark:bg-[#222733] border-t border-border shrink-0 z-30 grid grid-cols-6 h-14 select-none"
     >
       {mobileTabs.map(tab => {
         const Icon = tab.icon;
@@ -807,8 +807,8 @@ export function MobileBottomNav({ activeTab, onSelectTab, totalCount, startHubUn
             onClick={() => onSelectTab(tab.id)}
             className={`relative flex flex-col items-center justify-center space-y-0.5 text-[10px] font-sans font-medium transition-colors cursor-pointer ${
               isActive
-                ? 'bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-400 font-semibold'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#13202e]'
+                ? 'bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-400 font-semibold'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1f242f]'
             }`}
           >
             {isActive && (

@@ -1446,7 +1446,7 @@ export function ConfigView() {
           <span className="page-kicker text-primary font-mono text-[9.5px] uppercase tracking-[0.2em] font-semibold block mb-0.5">
             Painel de Controlo · evoGex.com
           </span>
-          <h1 className="page-title text-xl font-display font-light text-foreground tracking-[-0.015em] flex items-center">
+          <h1 className="page-title text-xl font-display font-medium text-foreground tracking-[-0.015em] flex items-center">
             Configurações do Sistema & Centros de Dados
           </h1>
           <p className="page-description text-slate-700 dark:text-slate-300 text-[11.5px] font-mono tracking-[0.03em] mt-0.5">
@@ -1464,7 +1464,7 @@ export function ConfigView() {
               qs.set('return_to', `${window.location.origin}/`);
               window.open(`${base}/?${qs.toString()}`, '_blank', 'noopener,noreferrer');
             }}
-            className="flex items-center space-x-1.5 bg-sky-50 dark:bg-[#0a1929] hover:bg-sky-100 dark:hover:bg-[#0e243b] border border-sky-300 dark:border-sky-700 px-3 py-1.5 rounded-full text-xs font-mono font-semibold text-sky-900 dark:text-sky-200 cursor-pointer transition-colors"
+            className="flex items-center space-x-1.5 bg-sky-50 dark:bg-[#102d40] hover:bg-sky-100 dark:hover:bg-[#102d40] border border-sky-300 dark:border-sky-700 px-3 py-1.5 rounded-full text-xs font-mono font-semibold text-sky-900 dark:text-sky-200 cursor-pointer transition-colors"
           >
             <span>Abrir Gestor de Entidades</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1480,7 +1480,7 @@ export function ConfigView() {
 
       {/* Alertas de Notificação (100% Opacos) */}
       {mensagemSucesso && (
-        <div className="p-3 bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 dark:border-emerald-800 rounded-md text-emerald-800 dark:text-emerald-300 font-mono text-xs flex items-center justify-between animate-in fade-in">
+        <div className="p-3 bg-emerald-50 dark:bg-[#102e26] border border-emerald-400 dark:border-emerald-800 rounded-md text-emerald-800 dark:text-emerald-300 font-mono text-xs flex items-center justify-between animate-in fade-in">
           <div className="flex items-center space-x-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{mensagemSucesso}</span>
@@ -1492,7 +1492,7 @@ export function ConfigView() {
       )}
 
       {mensagemErro && (
-        <div className="p-3 bg-rose-50 dark:bg-[#290f14] border border-rose-400 dark:border-rose-800 rounded-md text-rose-800 dark:text-rose-300 font-mono text-xs flex items-center justify-between animate-in fade-in">
+        <div className="p-3 bg-rose-50 dark:bg-[#3b191f] border border-rose-400 dark:border-rose-800 rounded-md text-rose-800 dark:text-rose-300 font-mono text-xs flex items-center justify-between animate-in fade-in">
           <div className="flex items-center space-x-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{mensagemErro}</span>
@@ -1510,8 +1510,8 @@ export function ConfigView() {
           onClick={() => setPassoAtivo(1)}
           className={`p-3 rounded-md border text-left transition flex items-center justify-between cursor-pointer ${
             passoAtivo === 1
-              ? 'bg-sky-50 dark:bg-[#0a1929] border-[#0284c7] shadow-2xs'
-              : 'bg-white dark:bg-[#0c1520] border-[#d7e0ea] dark:border-[#222f3e] hover:border-slate-400'
+              ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7] shadow-2xs'
+              : 'bg-white dark:bg-[#222733] border-[#d7e0ea] dark:border-[#313b4c] hover:border-slate-400'
           }`}
         >
           <div className="flex items-center space-x-2.5 min-w-0">
@@ -1519,7 +1519,7 @@ export function ConfigView() {
               className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
                 passoAtivo === 1
                   ? 'bg-[#0284c7] text-white'
-                  : 'bg-slate-200 dark:bg-[#132233] text-slate-700 dark:text-slate-300'
+                  : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-300'
               }`}
             >
               1
@@ -1534,7 +1534,7 @@ export function ConfigView() {
           {localFsCfg?.evogex_confirmado ? (
             <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 ml-2" />
           ) : (
-            <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-[#241a08] text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 font-bold shrink-0 ml-2">
+            <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-[#352811] text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 font-bold shrink-0 ml-2">
               Ligar Pasta
             </span>
           )}
@@ -1545,8 +1545,8 @@ export function ConfigView() {
           onClick={() => setPassoAtivo(2)}
           className={`p-3 rounded-md border text-left transition flex items-center justify-between cursor-pointer ${
             passoAtivo === 2
-              ? 'bg-sky-50 dark:bg-[#0a1929] border-[#0284c7] shadow-2xs'
-              : 'bg-white dark:bg-[#0c1520] border-[#d7e0ea] dark:border-[#222f3e] hover:border-slate-400'
+              ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7] shadow-2xs'
+              : 'bg-white dark:bg-[#222733] border-[#d7e0ea] dark:border-[#313b4c] hover:border-slate-400'
           }`}
         >
           <div className="flex items-center space-x-2.5 min-w-0">
@@ -1554,7 +1554,7 @@ export function ConfigView() {
               className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
                 passoAtivo === 2
                   ? 'bg-[#0284c7] text-white'
-                  : 'bg-slate-200 dark:bg-[#132233] text-slate-700 dark:text-slate-300'
+                  : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-300'
               }`}
             >
               2
@@ -1576,8 +1576,8 @@ export function ConfigView() {
           onClick={() => setPassoAtivo(3)}
           className={`p-3 rounded-md border text-left transition flex items-center justify-between cursor-pointer ${
             passoAtivo === 3
-              ? 'bg-sky-50 dark:bg-[#0a1929] border-[#0284c7] shadow-2xs'
-              : 'bg-white dark:bg-[#0c1520] border-[#d7e0ea] dark:border-[#222f3e] hover:border-slate-400'
+              ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7] shadow-2xs'
+              : 'bg-white dark:bg-[#222733] border-[#d7e0ea] dark:border-[#313b4c] hover:border-slate-400'
           }`}
         >
           <div className="flex items-center space-x-2.5 min-w-0">
@@ -1585,7 +1585,7 @@ export function ConfigView() {
               className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
                 passoAtivo === 3
                   ? 'bg-[#0284c7] text-white'
-                  : 'bg-slate-200 dark:bg-[#132233] text-slate-700 dark:text-slate-300'
+                  : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-300'
               }`}
             >
               3
@@ -1604,8 +1604,8 @@ export function ConfigView() {
           onClick={() => setPassoAtivo(4)}
           className={`p-3 rounded-md border text-left transition flex items-center justify-between cursor-pointer ${
             passoAtivo === 4
-              ? 'bg-sky-50 dark:bg-[#0a1929] border-[#0284c7] shadow-2xs'
-              : 'bg-white dark:bg-[#0c1520] border-[#d7e0ea] dark:border-[#222f3e] hover:border-slate-400'
+              ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7] shadow-2xs'
+              : 'bg-white dark:bg-[#222733] border-[#d7e0ea] dark:border-[#313b4c] hover:border-slate-400'
           }`}
         >
           <div className="flex items-center space-x-2.5 min-w-0">
@@ -1613,7 +1613,7 @@ export function ConfigView() {
               className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
                 passoAtivo === 4
                   ? 'bg-[#0284c7] text-white'
-                  : 'bg-slate-200 dark:bg-[#132233] text-slate-700 dark:text-slate-300'
+                  : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-300'
               }`}
             >
               4
@@ -1631,25 +1631,25 @@ export function ConfigView() {
 
       {/* PASSO 1: ONDE INSTALAR OS NOVOS DADOS EVOGEX */}
       {passoAtivo === 1 && (
-        <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-5 space-y-5 shadow-2xs text-foreground flex flex-col before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] before:z-20">
-          <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#222f3e] pb-3">
+        <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-5 space-y-5 shadow-2xs text-foreground flex flex-col before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] before:z-20">
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#313b4c] pb-3">
             <div>
               <span className="text-[10px] font-mono uppercase tracking-wider text-[#0284c7] dark:text-sky-400 font-bold block">
                 Passo 1 de 3 · Instalação Principal
               </span>
-              <h2 className="text-base font-display font-light text-foreground mt-0.5">
+              <h2 className="text-base font-display font-medium text-foreground mt-0.5">
                 Onde pretende instalar e guardar os novos dados (Dados_evoGex)?
               </h2>
             </div>
             {isCloudClient ? (
-              <span className="px-3 py-1.5 rounded bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800 text-sky-900 dark:text-sky-200 font-mono text-xs font-semibold shrink-0">
+              <span className="px-3 py-1.5 rounded bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 text-sky-900 dark:text-sky-200 font-mono text-xs font-semibold shrink-0">
                 Conta {clientCode} · {centrosDadosLista.length} Escritório(s)
               </span>
             ) : canManage ? (
               <button
                 type="button"
                 onClick={abrirModalNovoCentro}
-                className="px-3 py-1.5 rounded bg-slate-100 dark:bg-[#132233] hover:bg-slate-200 dark:hover:bg-[#1c314a] border border-slate-300 dark:border-[#222f3e] text-foreground font-mono text-xs font-semibold flex items-center space-x-1.5 cursor-pointer transition"
+                className="px-3 py-1.5 rounded bg-slate-100 dark:bg-[#293140] hover:bg-slate-200 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground font-mono text-xs font-semibold flex items-center space-x-1.5 cursor-pointer transition"
               >
                 <Plus className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
                 <span>+ Outro Escritório / Servidor</span>
@@ -1657,8 +1657,8 @@ export function ConfigView() {
             ) : null}
           </div>
 
-          <div className="p-4 rounded-md bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] space-y-3 font-mono text-xs">
-            <div className="space-y-1.5 pb-2 border-b border-slate-200 dark:border-[#222f3e]">
+          <div className="p-4 rounded-md bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] space-y-3 font-mono text-xs">
+            <div className="space-y-1.5 pb-2 border-b border-slate-200 dark:border-[#313b4c]">
               <label className="block text-xs font-bold text-foreground">
                 Nome deste Escritório (visível no menu lateral e cabeçalhos):
               </label>
@@ -1669,7 +1669,7 @@ export function ConfigView() {
                   onChange={e => setNomePropostoEscritorio(e.target.value)}
                   disabled={!canManage}
                   placeholder="Ex: Escritório Principal, Escritório do Porto, Sede Maia..."
-                  className="flex-1 min-w-[240px] h-9 px-3 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] text-foreground text-xs outline-hidden focus:ring-1 focus:ring-[#0284c7] disabled:opacity-65 disabled:cursor-not-allowed"
+                  className="flex-1 min-w-[240px] h-9 px-3 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-foreground text-xs outline-hidden focus:ring-1 focus:ring-[#0284c7] disabled:opacity-65 disabled:cursor-not-allowed"
                 />
                 {!canManage && (
                   <span className="text-[10.5px] text-slate-600 dark:text-slate-400">
@@ -1688,7 +1688,7 @@ export function ConfigView() {
                 value={caminhoPropostoEvogex}
                 onChange={e => setCaminhoPropostoEvogex(e.target.value)}
                 placeholder="C:\Dados_evoGex"
-                className="flex-1 min-w-[240px] h-9 px-3 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] text-foreground text-xs outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                className="flex-1 min-w-[240px] h-9 px-3 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-foreground text-xs outline-hidden focus:ring-1 focus:ring-[#0284c7]"
               />
               <button
                 type="button"
@@ -1718,7 +1718,7 @@ export function ConfigView() {
             </div>
 
             {localFsCfg?.evogex_confirmado || (conectorEstado.online && conectorEstado.pastaEvogex) ? (
-              <div className="p-2.5 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center space-x-2">
+              <div className="p-2.5 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-400 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center space-x-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>
                   {conectorEstado.online ? (
@@ -1733,7 +1733,7 @@ export function ConfigView() {
                 </span>
               </div>
             ) : (
-              <div className="p-2.5 rounded bg-amber-50 dark:bg-[#241a08] border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200 flex items-center space-x-2">
+              <div className="p-2.5 rounded bg-amber-50 dark:bg-[#352811] border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200 flex items-center space-x-2">
                 <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
                 <span>
                   Ligue a pasta do escritório através do <strong>Conector Local evoGex</strong> ou clique no botão azul <strong>"Escolher / Ligar Pasta no Computador"</strong> para associar <code>C:\Dados_evoGex</code> uma única vez.
@@ -1751,31 +1751,31 @@ export function ConfigView() {
                   key={centro.id}
                   className={`p-3.5 rounded-md border flex flex-wrap items-center justify-between gap-3 font-mono text-xs ${
                     centro.selecionado
-                      ? 'bg-sky-50 dark:bg-[#0a1929] border-[#0284c7]'
-                      : 'bg-slate-50 dark:bg-[#132233] border-[#d7e0ea] dark:border-[#222f3e]'
+                      ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7]'
+                      : 'bg-slate-50 dark:bg-[#293140] border-[#d7e0ea] dark:border-[#313b4c]'
                   }`}
                 >
                   <div className="space-y-1 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Building2 className="w-4 h-4 text-[#0284c7] dark:text-sky-400 shrink-0" />
                       {centro.id !== 'escritorio-principal' && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white dark:bg-[#0c1520] text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-[#253a52] font-bold">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white dark:bg-[#222733] text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-[#313b4c] font-bold">
                           {centro.id}
                         </span>
                       )}
                       <span className="font-bold text-foreground">{centro.nome}</span>
                       {centro.max_users !== undefined && (
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] text-[#0284c7] dark:text-sky-300 font-bold border border-sky-300 dark:border-sky-800">
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-white dark:bg-[#222733] text-[#0284c7] dark:text-sky-300 font-bold border border-sky-300 dark:border-sky-800">
                           {centro.occupied_users ?? 0}/{centro.max_users} vagas
                         </span>
                       )}
                       {centro.selecionado && (
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-100 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-800">
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-100 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-800">
                           ATIVO
                         </span>
                       )}
                       {!centro.evogex_confirmado && (
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-amber-100 dark:bg-[#241a08] text-amber-800 dark:text-amber-300 font-bold border border-amber-300 dark:border-amber-700">
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-amber-100 dark:bg-[#352811] text-amber-800 dark:text-amber-300 font-bold border border-amber-300 dark:border-amber-700">
                           Pasta por ligar
                         </span>
                       )}
@@ -1789,7 +1789,7 @@ export function ConfigView() {
                         type="button"
                         onClick={() => handleAbrirNoWindows(pathEvogex)}
                         title="Abrir no Explorador do Windows"
-                        className="p-1 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-200 dark:hover:bg-[#1c314a] border border-slate-300 dark:border-[#222f3e] text-amber-600 dark:text-amber-400 cursor-pointer shrink-0"
+                        className="p-1 rounded bg-white dark:bg-[#222733] hover:bg-slate-200 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-amber-600 dark:text-amber-400 cursor-pointer shrink-0"
                       >
                         <FolderOpen className="w-3 h-3" />
                       </button>
@@ -1797,7 +1797,7 @@ export function ConfigView() {
                         type="button"
                         onClick={() => handleCopiarCaminho(pathEvogex, centro.nome)}
                         title="Copiar endereço completo"
-                        className="p-1 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-200 dark:hover:bg-[#1c314a] border border-slate-300 dark:border-[#222f3e] text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
+                        className="p-1 rounded bg-white dark:bg-[#222733] hover:bg-slate-200 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
                       >
                         <Copy className="w-3 h-3" />
                       </button>
@@ -1816,7 +1816,7 @@ export function ConfigView() {
                     <button
                       type="button"
                       onClick={() => handleAbrirNoWindows(`${pathEvogex}\\BdsefaturaV4`, 'BdsefaturaV4')}
-                      className="px-3 py-1.5 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground text-xs flex items-center space-x-1.5 cursor-pointer transition"
+                      className="px-3 py-1.5 rounded bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground text-xs flex items-center space-x-1.5 cursor-pointer transition"
                     >
                       <FolderOpen className="w-3.5 h-3.5 text-amber-500" />
                       <span>Abrir SQLites</span>
@@ -1825,7 +1825,7 @@ export function ConfigView() {
                       <button
                         type="button"
                         onClick={() => abrirModalEditarCentro(centro)}
-                        className="px-3 py-1.5 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#1c314a] border border-slate-300 dark:border-[#222f3e] text-slate-800 dark:text-slate-100 text-xs font-semibold flex items-center space-x-1.5 cursor-pointer transition"
+                        className="px-3 py-1.5 rounded bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-slate-800 dark:text-slate-100 text-xs font-semibold flex items-center space-x-1.5 cursor-pointer transition"
                         title="Editar nome ou pasta deste escritório"
                       >
                         <Edit2 className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
@@ -1855,7 +1855,7 @@ export function ConfigView() {
                 {itensPastas.map(item => (
                   <div
                     key={item.id}
-                    className="p-2.5 rounded-md bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] flex flex-col justify-between space-y-1.5"
+                    className="p-2.5 rounded-md bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] flex flex-col justify-between space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -1867,7 +1867,7 @@ export function ConfigView() {
                         <button
                           type="button"
                           onClick={() => handleAbrirNoWindows(item.caminho, item.subpasta, item.tipoSelecao)}
-                          className="px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] text-[10px] font-mono text-foreground flex items-center space-x-1 cursor-pointer"
+                          className="px-2 py-0.5 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-[10px] font-mono text-foreground flex items-center space-x-1 cursor-pointer"
                         >
                           <FolderOpen className="w-3 h-3 text-amber-500" />
                           <span>Abrir</span>
@@ -1875,14 +1875,14 @@ export function ConfigView() {
                         <button
                           type="button"
                           onClick={() => handleCopiarCaminho(item.caminho, item.titulo)}
-                          className="px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] text-[10px] font-mono text-foreground flex items-center space-x-1 cursor-pointer"
+                          className="px-2 py-0.5 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-[10px] font-mono text-foreground flex items-center space-x-1 cursor-pointer"
                         >
                           <Copy className="w-3 h-3 text-[#0284c7] dark:text-sky-400" />
                           <span>Copiar</span>
                         </button>
                       </div>
                     </div>
-                    <div className="font-mono text-[11px] text-slate-800 dark:text-slate-200 bg-white dark:bg-[#0c1520] px-2.5 py-1 rounded border border-slate-200 dark:border-[#222f3e] break-all select-text">
+                    <div className="font-mono text-[11px] text-slate-800 dark:text-slate-200 bg-white dark:bg-[#222733] px-2.5 py-1 rounded border border-slate-200 dark:border-[#313b4c] break-all select-text">
                       {item.caminho}
                     </div>
                   </div>
@@ -1891,7 +1891,7 @@ export function ConfigView() {
             )}
           </div>
 
-          <div className="flex items-center justify-end pt-3 border-t border-slate-200 dark:border-[#222f3e]">
+          <div className="flex items-center justify-end pt-3 border-t border-slate-200 dark:border-[#313b4c]">
             <button
               type="button"
               onClick={() => setPassoAtivo(2)}
@@ -1905,17 +1905,17 @@ export function ConfigView() {
 
       {/* PASSO 2: CARREGAR EMPRESAS E DADOS ANTIGOS DO EXCEL (GEXCELAPPS) */}
       {passoAtivo === 2 && (
-        <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-5 space-y-5 shadow-2xs text-foreground flex flex-col before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-emerald-500 before:z-20">
-          <div className="border-b border-slate-200 dark:border-[#222f3e] pb-3">
+        <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-5 space-y-5 shadow-2xs text-foreground flex flex-col before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-emerald-500 before:z-20">
+          <div className="border-b border-slate-200 dark:border-[#313b4c] pb-3">
             <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold block">
               Passo 2 de 3 · Ligação aos Dados Antigos do Excel
             </span>
-            <h2 className="text-base font-display font-light text-foreground mt-0.5">
+            <h2 className="text-base font-display font-medium text-foreground mt-0.5">
               Onde estão os dados antigos do Excel (GexcelApps / MultiIntegrador)?
             </h2>
           </div>
 
-          <div className="p-4 rounded-md bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] space-y-3 font-mono text-xs">
+          <div className="p-4 rounded-md bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] space-y-3 font-mono text-xs">
             <label className="block text-xs font-bold text-foreground">
               Selecione a pasta antiga onde reside o ficheiro de empresas (<code className="text-emerald-600 dark:text-emerald-400">tCredenciais.xml</code>):
             </label>
@@ -1925,7 +1925,7 @@ export function ConfigView() {
                 value={caminhoPropostoAntiga}
                 onChange={e => setCaminhoPropostoAntiga(e.target.value)}
                 placeholder="Ex: C:\Users\...\Dropbox\AA_MultiIntegrador ou C:\Dados_GexcelApps"
-                className="flex-1 min-w-[240px] h-9 px-3 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] text-foreground text-xs outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                className="flex-1 min-w-[240px] h-9 px-3 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-foreground text-xs outline-hidden focus:ring-1 focus:ring-[#0284c7]"
               />
               <button
                 type="button"
@@ -1946,7 +1946,7 @@ export function ConfigView() {
             </div>
 
             {localFsCfg?.pasta_gexcel_antiga_display && (
-              <div className="p-3 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
+              <div className="p-3 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-400 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
                 <div className="flex items-center space-x-2 min-w-0">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                   <span className="truncate">
@@ -1959,7 +1959,7 @@ export function ConfigView() {
                 <button
                   type="button"
                   onClick={() => handleAbrirNoWindows(localFsCfg.pasta_gexcel_antiga_display, undefined, 'antiga')}
-                  className="px-2.5 py-1 rounded bg-white dark:bg-[#0c1520] border border-emerald-400 dark:border-emerald-800 text-xs flex items-center space-x-1 shrink-0 cursor-pointer"
+                  className="px-2.5 py-1 rounded bg-white dark:bg-[#222733] border border-emerald-400 dark:border-emerald-800 text-xs flex items-center space-x-1 shrink-0 cursor-pointer"
                 >
                   <FolderOpen className="w-3.5 h-3.5 text-amber-500" />
                   <span>Abrir</span>
@@ -1968,7 +1968,7 @@ export function ConfigView() {
             )}
           </div>
 
-          <label className="p-3.5 rounded-md border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-[#091e1a] flex items-start space-x-3 cursor-pointer">
+          <label className="p-3.5 rounded-md border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-[#102e26] flex items-start space-x-3 cursor-pointer">
             <input
               type="checkbox"
               checked={alimentarXmlLegado}
@@ -1987,11 +1987,11 @@ export function ConfigView() {
             </div>
           </label>
 
-          <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-[#222f3e]">
+          <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-[#313b4c]">
             <button
               type="button"
               onClick={() => setPassoAtivo(1)}
-              className="px-4 py-2 rounded bg-slate-100 dark:bg-[#132233] hover:bg-slate-200 dark:hover:bg-[#1c314a] border border-slate-300 dark:border-[#222f3e] text-foreground font-mono text-xs font-semibold cursor-pointer transition"
+              className="px-4 py-2 rounded bg-slate-100 dark:bg-[#293140] hover:bg-slate-200 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground font-mono text-xs font-semibold cursor-pointer transition"
             >
               ← Passo Anterior: 1. Pasta Dados evoGex
             </button>
@@ -2009,23 +2009,23 @@ export function ConfigView() {
       {/* PASSO 3: UTILIZADORES E ACESSOS DA EQUIPA */}
       {passoAtivo === 3 && (
         <div className="space-y-4">
-          <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-4 space-y-3.5 shadow-2xs text-foreground flex flex-col justify-between before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-emerald-500 before:z-20">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#222f3e] pb-2">
+          <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-4 space-y-3.5 shadow-2xs text-foreground flex flex-col justify-between before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-emerald-500 before:z-20">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#313b4c] pb-2">
               <div className="flex items-center space-x-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-500" />
                 <span className="font-semibold text-xs font-mono uppercase tracking-wider text-foreground">
                   Passo 3 de 3 · Sessão Ativa & Quota de Utilizadores ({lugaresOcupados} / {maxUsers})
                 </span>
               </div>
-              <span className="text-[9.5px] font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-800">
+              <span className="text-[9.5px] font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-800">
                 {currentUser ? (currentUser.role === 'admin' || currentUser.role === 'superadmin' ? 'ADMINISTRADOR' : 'OPERADOR') : 'SEM SESSÃO'}
               </span>
             </div>
 
             {currentUser && (
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e]">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c]">
                 <div className="flex items-center space-x-3">
-                  <div className="w-8 h-8 rounded-full bg-sky-100 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-400 flex items-center justify-center font-mono font-bold text-sm border border-sky-300 dark:border-sky-800">
+                  <div className="w-8 h-8 rounded-full bg-sky-100 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-400 flex items-center justify-center font-mono font-bold text-sm border border-sky-300 dark:border-sky-800">
                     {currentUser.nome.charAt(0).toUpperCase()}
                   </div>
                   <div>
@@ -2042,7 +2042,7 @@ export function ConfigView() {
                   <button
                     type="button"
                     onClick={logout}
-                    className="px-3 py-1.5 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-200 dark:hover:bg-[#1c314a] border border-slate-300 dark:border-[#222f3e] text-xs font-mono transition cursor-pointer flex items-center space-x-1.5"
+                    className="px-3 py-1.5 rounded bg-white dark:bg-[#222733] hover:bg-slate-200 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-xs font-mono transition cursor-pointer flex items-center space-x-1.5"
                   >
                     <User className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300" />
                     <span>Trocar de Operador</span>
@@ -2050,7 +2050,7 @@ export function ConfigView() {
                   <button
                     type="button"
                     onClick={logout}
-                    className="px-3 py-1.5 rounded bg-rose-50 dark:bg-[#290f14] hover:bg-rose-100 dark:hover:bg-[#3b151d] border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-mono transition cursor-pointer flex items-center space-x-1.5"
+                    className="px-3 py-1.5 rounded bg-rose-50 dark:bg-[#3b191f] hover:bg-rose-100 dark:hover:bg-[#471e26] border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-mono transition cursor-pointer flex items-center space-x-1.5"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Terminar Sessão</span>
@@ -2060,8 +2060,8 @@ export function ConfigView() {
             )}
           </div>
 
-          <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-4 space-y-3.5 shadow-2xs text-foreground flex flex-col before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-purple-500 before:z-20">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#222f3e] pb-2">
+          <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-4 space-y-3.5 shadow-2xs text-foreground flex flex-col before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-purple-500 before:z-20">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#313b4c] pb-2">
               <div className="flex items-center space-x-2">
                 <Users className="w-4 h-4 text-purple-500" />
                 <span className="font-semibold text-xs font-mono uppercase tracking-wider text-foreground">
@@ -2074,7 +2074,7 @@ export function ConfigView() {
                   type="button"
                   onClick={carregarListaUtilizadores}
                   disabled={carregandoUsers}
-                  className="p-1.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#1c314a] transition cursor-pointer"
+                  className="p-1.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#293140] transition cursor-pointer"
                   title="Atualizar lista de utilizadores"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${carregandoUsers ? 'animate-spin' : ''}`} />
@@ -2094,14 +2094,14 @@ export function ConfigView() {
                     <button
                       type="button"
                       onClick={() => abrirCriacaoUser('admin')}
-                      className="px-3 py-1.5 rounded bg-slate-50 dark:bg-[#132233] hover:bg-slate-200 dark:hover:bg-[#1c314a] border border-slate-300 dark:border-[#222f3e] text-foreground font-mono text-xs font-semibold shadow-xs flex items-center space-x-1.5 cursor-pointer transition"
+                      className="px-3 py-1.5 rounded bg-slate-50 dark:bg-[#293140] hover:bg-slate-200 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground font-mono text-xs font-semibold shadow-xs flex items-center space-x-1.5 cursor-pointer transition"
                     >
                       <ShieldCheck className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
                       <span>+ Novo Administrador</span>
                     </button>
                   </>
                 ) : (
-                  <span className="text-[10px] font-mono text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e]">
+                  <span className="text-[10px] font-mono text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c]">
                     Operador (Apenas Leitura)
                   </span>
                 )}
@@ -2119,8 +2119,8 @@ export function ConfigView() {
                       key={off.id}
                       className={`p-2.5 rounded border ${
                         off.selecionado
-                          ? 'bg-sky-50 dark:bg-[#0a1929] border-[#0284c7]'
-                          : 'bg-slate-50 dark:bg-[#132233] border-slate-300 dark:border-[#222f3e]'
+                          ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7]'
+                          : 'bg-slate-50 dark:bg-[#293140] border-slate-300 dark:border-[#313b4c]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -2130,8 +2130,8 @@ export function ConfigView() {
                         <span
                           className={`text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${
                             full
-                              ? 'bg-amber-100 dark:bg-[#241a08] text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
-                              : 'bg-emerald-100 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                              ? 'bg-amber-100 dark:bg-[#352811] text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                              : 'bg-emerald-100 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
                           }`}
                         >
                           {occ}/{max} vagas
@@ -2144,9 +2144,9 @@ export function ConfigView() {
             )}
 
             {isCloudClient && (isAdm || isSuper) && (
-              <div className="p-3 rounded-md bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+              <div className="p-3 rounded-md bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] text-slate-800 dark:text-slate-200">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-slate-800 dark:text-slate-200">
                     <Wifi className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                     <span>
                       Rede do Escritório:{' '}
@@ -2160,8 +2160,8 @@ export function ConfigView() {
                   <span
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-semibold ${
                       activeExternalCount > 0
-                        ? 'bg-emerald-50 dark:bg-[#091e1a] border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
-                        : 'bg-white dark:bg-[#0c1520] border-slate-300 dark:border-[#222f3e] text-slate-700 dark:text-slate-300'
+                        ? 'bg-emerald-50 dark:bg-[#102e26] border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
+                        : 'bg-white dark:bg-[#222733] border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <Laptop className="w-3.5 h-3.5" />
@@ -2175,7 +2175,7 @@ export function ConfigView() {
                 <button
                   type="button"
                   onClick={handleAutorizarRedeAtualEscritorio}
-                  className="px-3 py-1.5 rounded bg-white dark:bg-[#0c1520] hover:bg-sky-50 dark:hover:bg-[#0a1929] border border-sky-300 dark:border-sky-700 text-[#0284c7] dark:text-sky-300 font-semibold cursor-pointer transition flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded bg-white dark:bg-[#222733] hover:bg-sky-50 dark:hover:bg-[#102d40] border border-sky-300 dark:border-sky-700 text-[#0284c7] dark:text-sky-300 font-semibold cursor-pointer transition flex items-center gap-1.5"
                 >
                   <Wifi className="w-3.5 h-3.5" />
                   <span>Autorizar Rede Atual como Escritório</span>
@@ -2184,7 +2184,7 @@ export function ConfigView() {
             )}
 
             {isCloudClient && (isAdm || isSuper) && securityAlerts.length > 0 && (
-              <div className="p-3 rounded-md bg-rose-50 dark:bg-[#290f14] border border-rose-300 dark:border-rose-800 space-y-2 font-mono text-xs">
+              <div className="p-3 rounded-md bg-rose-50 dark:bg-[#3b191f] border border-rose-300 dark:border-rose-800 space-y-2 font-mono text-xs">
                 <div className="flex items-center gap-2 font-bold text-rose-800 dark:text-rose-200">
                   <ShieldAlert className="w-4 h-4 shrink-0" />
                   <span>Alertas de Segurança ({securityAlerts.length})</span>
@@ -2193,13 +2193,13 @@ export function ConfigView() {
                   {securityAlerts.map(al => (
                     <div
                       key={al.id}
-                      className="p-2 rounded bg-white dark:bg-[#0c1520] border border-rose-200 dark:border-rose-900 flex items-center justify-between gap-2 text-[11px]"
+                      className="p-2 rounded bg-white dark:bg-[#222733] border border-rose-200 dark:border-rose-900 flex items-center justify-between gap-2 text-[11px]"
                     >
                       <span className="text-slate-800 dark:text-slate-200">{al.message}</span>
                       <button
                         type="button"
                         onClick={() => handleArquivarAlertaSeguranca(al.id)}
-                        className="px-2 py-1 rounded bg-rose-100 dark:bg-[#3b151d] text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-700 font-semibold shrink-0 cursor-pointer"
+                        className="px-2 py-1 rounded bg-rose-100 dark:bg-[#471e26] text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-700 font-semibold shrink-0 cursor-pointer"
                       >
                         Arquivar
                       </button>
@@ -2210,10 +2210,10 @@ export function ConfigView() {
             )}
 
             {novoCodigoCasaBanner && (
-              <div className="p-3 rounded-md bg-emerald-50 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-700 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-emerald-950 dark:text-emerald-100">
+              <div className="p-3 rounded-md bg-emerald-50 dark:bg-[#102e26] border border-emerald-300 dark:border-emerald-700 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-emerald-950 dark:text-emerald-100">
                 <div>
                   <span className="font-semibold">Código único para o portátil de {novoCodigoCasaBanner.nome}: </span>
-                  <span className="px-2 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-emerald-400 dark:border-emerald-600 font-bold tracking-wider">
+                  <span className="px-2 py-0.5 rounded bg-white dark:bg-[#222733] border border-emerald-400 dark:border-emerald-600 font-bold tracking-wider">
                     {novoCodigoCasaBanner.code}
                   </span>
                 </div>
@@ -2221,7 +2221,7 @@ export function ConfigView() {
                   <button
                     type="button"
                     onClick={() => handleCopiarCaminho(novoCodigoCasaBanner.code, 'Código de Teletrabalho')}
-                    className="px-2.5 py-1 rounded bg-white dark:bg-[#0c1520] border border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 font-semibold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded bg-white dark:bg-[#222733] border border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Copy className="w-3 h-3" />
                     <span>Copiar Código</span>
@@ -2238,7 +2238,7 @@ export function ConfigView() {
             )}
 
             {isCloudClient && (isAdm || isSuper) && pendingTransfers.length > 0 && (
-              <div className="p-3 rounded-md bg-amber-50 dark:bg-[#241a08] border border-amber-300 dark:border-amber-700 space-y-2 font-mono text-xs">
+              <div className="p-3 rounded-md bg-amber-50 dark:bg-[#352811] border border-amber-300 dark:border-amber-700 space-y-2 font-mono text-xs">
                 <div className="flex items-center gap-2 font-bold text-amber-900 dark:text-amber-200">
                   <RefreshCw className="w-4 h-4 shrink-0" />
                   <span>Transferências de Conta Pendentes ({pendingTransfers.length})</span>
@@ -2250,21 +2250,21 @@ export function ConfigView() {
                   {pendingTransfers.map(tr => (
                     <div
                       key={tr.id}
-                      className="p-2 rounded bg-white dark:bg-[#0c1520] border border-amber-300 dark:border-amber-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                      className="p-2 rounded bg-white dark:bg-[#222733] border border-amber-300 dark:border-amber-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-foreground">{tr.nome}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#132233] text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-[#222f3e]">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#293140] text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-[#313b4c]">
                           {tr.email}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] text-sky-900 dark:text-sky-200 border border-sky-300 dark:border-sky-700">
+                        <span className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-[#102d40] text-sky-900 dark:text-sky-200 border border-sky-300 dark:border-sky-700">
                           {tr.role === 'ADMIN' ? 'Administrador' : 'Operador'}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleCancelarTransferencia(tr.id, tr.email)}
-                        className="px-2.5 py-1 rounded bg-white dark:bg-[#0c1520] hover:bg-rose-50 dark:hover:bg-[#2a1218] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-semibold cursor-pointer transition"
+                        className="px-2.5 py-1 rounded bg-white dark:bg-[#222733] hover:bg-rose-50 dark:hover:bg-[#3b191f] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-semibold cursor-pointer transition"
                       >
                         Cancelar Pedido
                       </button>
@@ -2285,9 +2285,9 @@ export function ConfigView() {
               />
             </div>
 
-            <div className="overflow-auto max-h-[55vh] rounded border border-slate-300 dark:border-[#222f3e]">
+            <div className="overflow-auto max-h-[55vh] rounded border border-slate-300 dark:border-[#313b4c]">
               <table className="w-full text-left text-xs font-mono border-collapse">
-                <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-b border-slate-300 dark:border-[#222f3e] select-none">
+                <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-300 border-b border-slate-300 dark:border-[#313b4c] select-none">
                   <tr>
                     <th onClick={() => handleSortUsers('nome')} className="py-2 px-3 cursor-pointer hover:text-foreground transition">
                       Nome / E-mail {renderSortIndicator('nome')}
@@ -2316,7 +2316,7 @@ export function ConfigView() {
                     <th className="py-2 px-3 text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-[#1b2b3d] bg-white dark:bg-[#0c1520]">
+                <tbody className="divide-y divide-slate-200 dark:divide-[#293140] bg-white dark:bg-[#222733]">
                   {utilizadoresOrdenados.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-6 text-center text-slate-600 dark:text-slate-400">
@@ -2325,7 +2325,7 @@ export function ConfigView() {
                     </tr>
                   ) : (
                     utilizadoresOrdenados.map(u => (
-                      <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-[#132233] transition">
+                      <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-[#293140] transition">
                         <td className="py-2.5 px-3">
                           <div className="flex items-center space-x-2">
                             <span className="font-semibold text-foreground">{u.nome}</span>
@@ -2337,7 +2337,7 @@ export function ConfigView() {
                         <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300">
                           <div>{u.email || '—'}</div>
                           {u.telefone && (
-                            <div className="mt-0.5 inline-block text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800">
+                            <div className="mt-0.5 inline-block text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800">
                               WhatsApp: {formatPhoneDisplay(u.telefone)}
                             </div>
                           )}
@@ -2345,20 +2345,20 @@ export function ConfigView() {
                         <td className="py-2.5 px-3">
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                             u.role === 'admin'
-                              ? 'bg-sky-100 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-800'
-                              : 'bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#222f3e]'
+                              ? 'bg-sky-100 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-800'
+                              : 'bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#313b4c]'
                           }`}>
                             {u.role === 'admin' ? 'ADMINISTRADOR' : 'OPERADOR'}
                           </span>
                         </td>
                         <td className="py-2.5 px-3">
-                          <span className="text-[10.5px] font-medium px-2 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] text-slate-800 dark:text-slate-200 border border-sky-200 dark:border-sky-900">
+                          <span className="text-[10.5px] font-medium px-2 py-0.5 rounded bg-sky-50 dark:bg-[#102d40] text-slate-800 dark:text-slate-200 border border-sky-200 dark:border-sky-900">
                             {formatarCentrosUser(u)}
                           </span>
                         </td>
                         <td className="py-2.5 px-3">
                           {u.role === 'admin' || !Array.isArray(u.allowed_apps) || u.allowed_apps.length === 0 || u.allowed_apps.includes('*') ? (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800">
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800">
                               Todos
                             </span>
                           ) : (
@@ -2366,7 +2366,7 @@ export function ConfigView() {
                               {u.allowed_apps.map(code => (
                                 <span
                                   key={code}
-                                  className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] text-sky-900 dark:text-sky-200 border border-sky-300 dark:border-sky-800"
+                                  className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-50 dark:bg-[#102d40] text-sky-900 dark:text-sky-200 border border-sky-300 dark:border-sky-800"
                                 >
                                   {availableApps.find(a => a.code === code.toUpperCase())?.label || code}
                                 </span>
@@ -2378,7 +2378,7 @@ export function ConfigView() {
                           {(() => {
                             if (u.role === 'admin') {
                               return (
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] text-sky-900 dark:text-sky-200 border border-sky-300 dark:border-sky-800">
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-sky-50 dark:bg-[#102d40] text-sky-900 dark:text-sky-200 border border-sky-300 dark:border-sky-800">
                                   🏢 Escritório & Gestão
                                 </span>
                               );
@@ -2388,7 +2388,7 @@ export function ConfigView() {
                               return (
                                 <span
                                   title={tw.freezeReason || 'Sessão externa congelada por segurança'}
-                                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-50 dark:bg-[#290f14] text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-800"
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-50 dark:bg-[#3b191f] text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-800"
                                 >
                                   🚨 Congelado
                                 </span>
@@ -2397,7 +2397,7 @@ export function ConfigView() {
                             if (tw?.mode === 'PENDING_PAIRING') {
                               return (
                                 <div className="inline-flex items-center gap-1">
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 dark:bg-[#241a08] text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 dark:bg-[#352811] text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
                                     🔑 {tw.pendingCode || 'A emparelhar'}
                                   </span>
                                   {tw.pendingCode && (
@@ -2405,7 +2405,7 @@ export function ConfigView() {
                                       type="button"
                                       onClick={() => handleCopiarCaminho(tw.pendingCode || '', 'Código de Teletrabalho')}
                                       title="Copiar código para enviar ao colaborador"
-                                      className="p-1 rounded bg-white dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-slate-700 dark:text-slate-300 cursor-pointer"
+                                      className="p-1 rounded bg-white dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-300 cursor-pointer"
                                     >
                                       <Copy className="w-3 h-3" />
                                     </button>
@@ -2419,7 +2419,7 @@ export function ConfigView() {
                                 : '';
                               return (
                                 <div className="flex flex-wrap items-center gap-1">
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700">
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700">
                                     🏠 Casa{expDatePt ? ` até ${expDatePt}` : ''}
                                   </span>
                                   {tw.activeExternalNow && (
@@ -2431,7 +2431,7 @@ export function ConfigView() {
                               );
                             }
                             return (
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-[#222f3e]">
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-[#313b4c]">
                                 🏢 Só no Escritório
                               </span>
                             );
@@ -2453,14 +2453,14 @@ export function ConfigView() {
                             {isCloudClient && (isAdm || isSuper) && u.role === 'subutilizador' && u.cloud_id && (
                               <>
                                 {teleworkPickerUserId === u.cloud_id ? (
-                                  <div className="inline-flex items-center gap-1 p-1 rounded bg-amber-50 dark:bg-[#241a08] border border-amber-300 dark:border-amber-700">
+                                  <div className="inline-flex items-center gap-1 p-1 rounded bg-amber-50 dark:bg-[#352811] border border-amber-300 dark:border-amber-700">
                                     {([1, 7, 30] as const).map(d => (
                                       <button
                                         key={d}
                                         type="button"
                                         disabled={teleworkBusyId === u.cloud_id}
                                         onClick={() => handleAutorizarCasa(u, d)}
-                                        className="px-1.5 py-0.5 rounded bg-white dark:bg-[#0c1520] hover:bg-sky-50 border border-amber-300 dark:border-amber-700 text-[10px] font-bold text-foreground cursor-pointer"
+                                        className="px-1.5 py-0.5 rounded bg-white dark:bg-[#222733] hover:bg-sky-50 border border-amber-300 dark:border-amber-700 text-[10px] font-bold text-foreground cursor-pointer"
                                       >
                                         {d}d
                                       </button>
@@ -2478,7 +2478,7 @@ export function ConfigView() {
                                     type="button"
                                     disabled={teleworkBusyId === u.cloud_id}
                                     onClick={() => setTeleworkPickerUserId(u.cloud_id || null)}
-                                    className="px-2 py-1 rounded bg-sky-50 dark:bg-[#0a1929] hover:bg-sky-100 dark:hover:bg-[#132b45] border border-sky-300 dark:border-sky-700 text-[#0284c7] dark:text-sky-300 text-[10px] font-semibold cursor-pointer"
+                                    className="px-2 py-1 rounded bg-sky-50 dark:bg-[#102d40] hover:bg-sky-100 dark:hover:bg-[#153a52] border border-sky-300 dark:border-sky-700 text-[#0284c7] dark:text-sky-300 text-[10px] font-semibold cursor-pointer"
                                   >
                                     Autorizar Casa
                                   </button>
@@ -2488,7 +2488,7 @@ export function ConfigView() {
                                     type="button"
                                     disabled={teleworkBusyId === u.cloud_id}
                                     onClick={() => handleCortarCasa(u)}
-                                    className="px-2 py-1 rounded bg-rose-50 dark:bg-[#290f14] hover:bg-rose-100 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-[10px] font-semibold cursor-pointer"
+                                    className="px-2 py-1 rounded bg-rose-50 dark:bg-[#3b191f] hover:bg-rose-100 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-[10px] font-semibold cursor-pointer"
                                   >
                                     Cortar Casa
                                   </button>
@@ -2503,7 +2503,7 @@ export function ConfigView() {
                                   <button
                                     type="button"
                                     onClick={() => abrirEdicaoUser(u)}
-                                    className="p-1 rounded text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#1c314a] cursor-pointer transition"
+                                    className="p-1 rounded text-slate-700 dark:text-slate-300 hover:text-foreground hover:bg-slate-200 dark:hover:bg-[#293140] cursor-pointer transition"
                                   >
                                     <Edit2 className="w-3.5 h-3.5" />
                                   </button>
@@ -2519,7 +2519,7 @@ export function ConfigView() {
                                   <button
                                     type="button"
                                     onClick={() => handleEliminarUser(u)}
-                                    className="p-1 rounded text-slate-700 dark:text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-[#290f14] cursor-pointer transition"
+                                    className="p-1 rounded text-slate-700 dark:text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-[#3b191f] cursor-pointer transition"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -2540,7 +2540,7 @@ export function ConfigView() {
               <button
                 type="button"
                 onClick={() => setPassoAtivo(2)}
-                className="px-4 py-2 rounded bg-slate-100 dark:bg-[#132233] hover:bg-slate-200 dark:hover:bg-[#1c314a] border border-slate-300 dark:border-[#222f3e] text-foreground font-mono text-xs font-semibold cursor-pointer transition"
+                className="px-4 py-2 rounded bg-slate-100 dark:bg-[#293140] hover:bg-slate-200 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground font-mono text-xs font-semibold cursor-pointer transition"
               >
                 ← Passo Anterior: 2. Carregar Empresas do Excel
               </button>
@@ -2557,7 +2557,7 @@ export function ConfigView() {
       {/* Modal de Criação / Edição de Centro de Dados Nomeado */}
       {modalCentroAberto && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in select-none">
-          <div className="bg-white dark:bg-[#0c1520] w-full max-w-lg rounded-lg border border-slate-300 dark:border-[#222f3e] shadow-2xl p-5 space-y-4 relative text-foreground">
+          <div className="bg-white dark:bg-[#222733] w-full max-w-lg rounded-lg border border-slate-300 dark:border-[#313b4c] shadow-2xl p-5 space-y-4 relative text-foreground">
             <button
               type="button"
               onClick={() => setModalCentroAberto(false)}
@@ -2566,12 +2566,12 @@ export function ConfigView() {
               <X className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center space-x-3 border-b border-slate-200 dark:border-[#222f3e] pb-3">
-              <div className="w-9 h-9 rounded-lg bg-sky-100 dark:bg-[#0a1929] flex items-center justify-center text-[#0284c7] dark:text-sky-400 shrink-0 border border-sky-300 dark:border-sky-800">
+            <div className="flex items-center space-x-3 border-b border-slate-200 dark:border-[#313b4c] pb-3">
+              <div className="w-9 h-9 rounded-lg bg-sky-100 dark:bg-[#102d40] flex items-center justify-center text-[#0284c7] dark:text-sky-400 shrink-0 border border-sky-300 dark:border-sky-800">
                 <Building2 className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-base font-display font-light text-foreground tracking-tight">
+                <h3 className="text-base font-display font-medium text-foreground tracking-tight">
                   {centroEmEdicao ? `Editar Escritório: ${centroEmEdicao.nome}` : 'Novo Escritório Nomeado'}
                 </h3>
                 <p className="text-[11px] font-mono text-slate-700 dark:text-slate-300">
@@ -2591,7 +2591,7 @@ export function ConfigView() {
                   placeholder="Ex: Escritório da Maia, Escritório do Porto, Empresas PHC..."
                   value={formCentroNome}
                   onChange={e => setFormCentroNome(e.target.value)}
-                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
                 />
               </div>
 
@@ -2605,7 +2605,7 @@ export function ConfigView() {
                   placeholder="Ex: SERVIDOR-MAIA ou PC-ESCRITORIO"
                   value={formCentroHost}
                   onChange={e => setFormCentroHost(e.target.value)}
-                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
                 />
               </div>
 
@@ -2620,7 +2620,7 @@ export function ConfigView() {
                     placeholder="Ex: C:\Dados_evoGex ou \\Servidor\Dados_evoGex"
                     value={formCentroPastaEvogex}
                     onChange={e => setFormCentroPastaEvogex(e.target.value)}
-                    className="flex-1 h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                    className="flex-1 h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
                   />
                   <button
                     type="button"
@@ -2643,7 +2643,7 @@ export function ConfigView() {
                     placeholder="Ex: C:\Dados_GexcelApps ou \\Servidor\Dados_GexcelApps"
                     value={formCentroPastaAntiga}
                     onChange={e => setFormCentroPastaAntiga(e.target.value)}
-                    className="flex-1 h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                    className="flex-1 h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
                   />
                   <button
                     type="button"
@@ -2656,11 +2656,11 @@ export function ConfigView() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-200 dark:border-[#222f3e]">
+              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-200 dark:border-[#313b4c]">
                 <button
                   type="button"
                   onClick={() => setModalCentroAberto(false)}
-                  className="px-3 py-1.5 rounded border border-slate-300 dark:border-[#222f3e] text-foreground hover:bg-slate-100 dark:hover:bg-[#132233] font-mono text-xs cursor-pointer transition"
+                  className="px-3 py-1.5 rounded border border-slate-300 dark:border-[#313b4c] text-foreground hover:bg-slate-100 dark:hover:bg-[#293140] font-mono text-xs cursor-pointer transition"
                 >
                   Cancelar
                 </button>
@@ -2680,7 +2680,7 @@ export function ConfigView() {
       {/* Modal de Criação / Edição de Utilizador */}
       {modalUserAberto && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in select-none">
-          <div className="bg-white dark:bg-[#0c1520] w-full max-w-md rounded-lg border border-slate-300 dark:border-[#222f3e] shadow-2xl p-5 space-y-4 relative text-foreground">
+          <div className="bg-white dark:bg-[#222733] w-full max-w-md rounded-lg border border-slate-300 dark:border-[#313b4c] shadow-2xl p-5 space-y-4 relative text-foreground">
             
             <button
               type="button"
@@ -2690,12 +2690,12 @@ export function ConfigView() {
               <X className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center space-x-3 border-b border-slate-200 dark:border-[#222f3e] pb-3">
-              <div className="w-9 h-9 rounded-lg bg-sky-100 dark:bg-[#0a1929] flex items-center justify-center text-[#0284c7] dark:text-sky-400 shrink-0 border border-sky-300 dark:border-sky-800">
+            <div className="flex items-center space-x-3 border-b border-slate-200 dark:border-[#313b4c] pb-3">
+              <div className="w-9 h-9 rounded-lg bg-sky-100 dark:bg-[#102d40] flex items-center justify-center text-[#0284c7] dark:text-sky-400 shrink-0 border border-sky-300 dark:border-sky-800">
                 {userEmEdicao ? <Edit2 className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
               </div>
               <div>
-                <h3 className="text-base font-display font-light text-foreground tracking-tight">
+                <h3 className="text-base font-display font-medium text-foreground tracking-tight">
                   {userEmEdicao 
                     ? (isSub && userEmEdicao.id === currentUser?.id ? 'Alterar A Minha Palavra-passe / Perfil' : `Editar: ${userEmEdicao.nome}`)
                     : formRole === 'subutilizador'
@@ -2709,7 +2709,7 @@ export function ConfigView() {
             </div>
 
             {erroFormUser && (
-              <div className="p-2.5 rounded bg-rose-50 dark:bg-[#290f14] border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-mono flex items-center space-x-2">
+              <div className="p-2.5 rounded bg-rose-50 dark:bg-[#3b191f] border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-mono flex items-center space-x-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>{erroFormUser}</span>
               </div>
@@ -2726,7 +2726,7 @@ export function ConfigView() {
                   placeholder="Nome do colaborador"
                   value={formNome}
                   onChange={e => setFormNome(e.target.value)}
-                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
                 />
               </div>
 
@@ -2739,7 +2739,7 @@ export function ConfigView() {
                     type="text"
                     disabled
                     value={formUsername}
-                    className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden disabled:opacity-50"
+                    className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden disabled:opacity-50"
                   />
                 </div>
               )}
@@ -2755,7 +2755,7 @@ export function ConfigView() {
                     placeholder="colaborador@empresa.pt"
                     value={formEmail}
                     onChange={e => setFormEmail(e.target.value)}
-                    className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                    className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
                   />
                 </div>
                 <div>
@@ -2768,7 +2768,7 @@ export function ConfigView() {
                     placeholder="+351 912 345 678"
                     value={formTelefone}
                     onChange={e => setFormTelefone(e.target.value)}
-                    className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                    className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
                   />
                 </div>
               </div>
@@ -2787,7 +2787,7 @@ export function ConfigView() {
                     value={formRole}
                     onChange={e => setFormRole(e.target.value as any)}
                     disabled={isSub}
-                    className="w-full h-8 px-2 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7] cursor-pointer disabled:opacity-60"
+                    className="w-full h-8 px-2 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7] cursor-pointer disabled:opacity-60"
                   >
                     <option value="subutilizador">Operador (Subutilizador)</option>
                     {!isSub && <option value="admin">Administrador (Gestor)</option>}
@@ -2802,7 +2802,7 @@ export function ConfigView() {
                     value={formAtivo ? '1' : '0'}
                     onChange={e => setFormAtivo(e.target.value === '1')}
                     disabled={isSub}
-                    className="w-full h-8 px-2 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7] cursor-pointer disabled:opacity-60"
+                    className="w-full h-8 px-2 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7] cursor-pointer disabled:opacity-60"
                   >
                     <option value="1">Ativo (Permite Login)</option>
                     <option value="0">Inativo (Bloqueado)</option>
@@ -2812,13 +2812,13 @@ export function ConfigView() {
 
               {/* Escritórios / Centros de Dados Autorizados */}
               {!isSub && formRole === 'admin' && isCloudClient && (
-                <div className="p-2.5 rounded bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800 text-[11px] font-mono text-sky-900 dark:text-sky-200">
+                <div className="p-2.5 rounded bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 text-[11px] font-mono text-sky-900 dark:text-sky-200">
                   <strong>Acesso Automático a Todos os Escritórios:</strong> Os Administradores acedem automaticamente a todos os escritórios da conta e ocupam 1 vaga em cada escritório.
                 </div>
               )}
 
               {!isSub && formRole === 'subutilizador' && (
-                <div className="p-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] space-y-2">
+                <div className="p-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] space-y-2">
                   <label className="flex items-center space-x-2 cursor-pointer">
                     <input
                       type="checkbox"
@@ -2832,7 +2832,7 @@ export function ConfigView() {
                   </label>
 
                   {!formTodosCentros && (
-                    <div className="pl-5 space-y-1.5 pt-1 border-t border-slate-200 dark:border-[#222f3e]">
+                    <div className="pl-5 space-y-1.5 pt-1 border-t border-slate-200 dark:border-[#313b4c]">
                       <span className="block text-[10px] text-slate-600 dark:text-slate-400">
                         Selecione os escritórios autorizados para este operador:
                       </span>
@@ -2862,13 +2862,13 @@ export function ConfigView() {
               )}
 
               {!isSub && isCloudClient && (
-                <div className="p-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] space-y-2">
+                <div className="p-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-foreground text-[11px]">
                       Módulos Autorizados
                     </span>
                     {formRole === 'admin' ? (
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200">
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200">
                         Admin: todos os módulos
                       </span>
                     ) : (
@@ -2900,8 +2900,8 @@ export function ConfigView() {
                             formRole === 'admin' ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'
                           } ${
                             checked
-                              ? 'bg-emerald-50 dark:bg-[#091e1a] border-emerald-400 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 font-medium'
-                              : 'bg-white dark:bg-[#0c1520] border-slate-300 dark:border-[#222f3e] text-slate-700 dark:text-slate-300'
+                              ? 'bg-emerald-50 dark:bg-[#102e26] border-emerald-400 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 font-medium'
+                              : 'bg-white dark:bg-[#222733] border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           <input
@@ -2928,15 +2928,15 @@ export function ConfigView() {
                   placeholder={userEmEdicao ? 'Deixe em branco para manter a atual' : 'Mínimo 4 caracteres'}
                   value={formPassword}
                   onChange={e => setFormPassword(e.target.value)}
-                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                  className="w-full h-8 px-2.5 rounded bg-slate-50 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
                 />
               </div>
 
-              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-200 dark:border-[#222f3e]">
+              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-200 dark:border-[#313b4c]">
                 <button
                   type="button"
                   onClick={() => setModalUserAberto(false)}
-                  className="px-3 py-1.5 rounded border border-slate-300 dark:border-[#222f3e] text-foreground hover:bg-slate-100 dark:hover:bg-[#132233] font-mono text-xs cursor-pointer transition"
+                  className="px-3 py-1.5 rounded border border-slate-300 dark:border-[#313b4c] text-foreground hover:bg-slate-100 dark:hover:bg-[#293140] font-mono text-xs cursor-pointer transition"
                 >
                   Cancelar
                 </button>

@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   ShieldAlert,
   ShieldCheck,
-  Search,
   RotateCcw,
   Loader2,
   X,
@@ -24,6 +23,7 @@ import {
 } from 'lucide-react';
 import { EmpresaSelectorCombobox } from './EmpresaSelectorCombobox';
 import { AssistenteImportacaoPanel } from './AssistenteImportacaoPanel';
+import { TableSearchInput } from './ui/TableSearchInput';
 import {
   isWindowsPath,
   obterResumoDestinosConfigurados,
@@ -536,10 +536,10 @@ export function InconformidadesView({
             </span>
             <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
           </div>
-          <h1 className="text-xl text-foreground font-display font-light tracking-tight flex items-center flex-wrap gap-2 mt-0.5">
+          <h1 className="text-xl text-foreground font-display font-medium tracking-tight flex items-center flex-wrap gap-2 mt-0.5">
             <ShieldAlert className="w-5 h-5 text-amber-500 shrink-0" />
             <span>Documentos Anulados e Inconformidades</span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-mono font-bold bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border border-[#0284c7] dark:border-sky-700 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-mono font-bold bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border border-[#0284c7] dark:border-sky-700 shadow-2xs">
               <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
               Exercício {anoAtivo}
             </span>
@@ -553,7 +553,7 @@ export function InconformidadesView({
             onClick={() => (assistenteAberto ? fecharAssistente() : abrirAssistente())}
             className={`px-3 py-1.5 rounded-md border font-mono text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-xs ${
               assistenteAberto
-                ? 'bg-sky-50 dark:bg-[#0a1929] border-[#0284c7] text-[#0284c7] dark:text-sky-300'
+                ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7] text-[#0284c7] dark:text-sky-300'
                 : 'bg-[#0284c7] hover:bg-[#0369a1] border-[#0284c7] text-white'
             }`}
             title="Abrir ou ocultar o Assistente Passo a Passo sincronizado com a interface"
@@ -566,7 +566,7 @@ export function InconformidadesView({
             type="button"
             onClick={() => carregarAnuladas()}
             disabled={carregando}
-            className="px-3 py-1.5 rounded-md border border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#152334] text-foreground font-mono text-xs font-semibold shadow-2xs flex items-center space-x-1.5 cursor-pointer transition"
+            className="px-3 py-1.5 rounded-md border border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground font-mono text-xs font-semibold shadow-2xs flex items-center space-x-1.5 cursor-pointer transition"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${carregando ? 'animate-spin text-[#0284c7]' : ''}`} />
             <span>Atualizar</span>
@@ -576,7 +576,7 @@ export function InconformidadesView({
 
       {/* Banner Opaco de Execução em Segundo Plano do Worker */}
       {tarefaWorkerAnuladas && (
-        <div className="bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-700 rounded-md p-2.5 flex items-center justify-between text-xs font-mono text-slate-800 dark:text-slate-200 shrink-0">
+        <div className="bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-700 rounded-md p-2.5 flex items-center justify-between text-xs font-mono text-slate-800 dark:text-slate-200 shrink-0">
           <div className="flex items-center space-x-2">
             <Loader2 className="w-4 h-4 animate-spin text-[#0284c7] dark:text-sky-400 shrink-0" />
             <span>
@@ -593,21 +593,21 @@ export function InconformidadesView({
       <div className="flex flex-col lg:flex-row gap-3 flex-1 min-h-0">
         <div className="flex-1 flex flex-col gap-2.5 min-w-0 min-h-0">
           {/* Barra Operacional Minimalista Sincronizada (4 Zonas) */}
-          <div className="bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2.5 shrink-0">
             {/* Zona 1: Destino dos Dados */}
             <div
               data-evo-guide-target="zona-1"
               onClick={() => assistenteAberto && setPassoAssistente(1)}
               className={`flex items-center space-x-2 px-2.5 py-1.5 rounded border text-xs font-mono transition ${
                 assistenteAberto && passoAssistente === 1
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span
                   className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
-                    passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                    passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   ① Destino
@@ -648,21 +648,21 @@ export function InconformidadesView({
               onClick={() => assistenteAberto && setPassoAssistente(2)}
               className={`flex flex-wrap items-center gap-2 px-2 py-1 rounded border transition ${
                 assistenteAberto && passoAssistente === 2
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span
                   className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                    passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                    passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   ② Empresas
                 </span>
               )}
 
-              <div className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] p-0.5 rounded border border-slate-200 dark:border-[#1e344f] text-xs font-mono">
+              <div className="flex items-center space-x-1 bg-white dark:bg-[#222733] p-0.5 rounded border border-slate-200 dark:border-[#313b4c] text-xs font-mono">
                 <button
                   type="button"
                   data-evo-guide-target="op-ambos"
@@ -671,7 +671,7 @@ export function InconformidadesView({
                     setScrapeModulo('ambos');
                   }}
                   className={`px-2 py-1 rounded font-semibold cursor-pointer transition ${
-                    moduloFiltro === 'todos' ? 'bg-[#0284c7] text-white' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a2c40]'
+                    moduloFiltro === 'todos' ? 'bg-[#0284c7] text-white' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
                   }`}
                 >
                   Ambos
@@ -684,7 +684,7 @@ export function InconformidadesView({
                     setScrapeModulo('compras');
                   }}
                   className={`px-2 py-1 rounded font-semibold cursor-pointer flex items-center space-x-1 transition ${
-                    moduloFiltro === 'compras' ? 'bg-[#0284c7] text-white' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a2c40]'
+                    moduloFiltro === 'compras' ? 'bg-[#0284c7] text-white' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
                   }`}
                 >
                   <ShoppingCart className="w-3 h-3" />
@@ -698,7 +698,7 @@ export function InconformidadesView({
                     setScrapeModulo('vendas');
                   }}
                   className={`px-2 py-1 rounded font-semibold cursor-pointer flex items-center space-x-1 transition ${
-                    moduloFiltro === 'vendas' ? 'bg-emerald-600 text-white' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a2c40]'
+                    moduloFiltro === 'vendas' ? 'bg-emerald-600 text-white' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
                   }`}
                 >
                   <TrendingUp className="w-3 h-3" />
@@ -728,32 +728,22 @@ export function InconformidadesView({
                   title="Pesquisar e selecionar empresa"
                 />
 
-                <span className="text-[11px] font-mono text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1e344f] shrink-0 tabular-nums">
+                <span className="text-[11px] font-mono text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] shrink-0 tabular-nums">
                   {selecionadasAssistente.size}/{entidadesCombobox.length}
                 </span>
               </div>
 
-              <div className="relative w-full sm:w-auto sm:min-w-[160px] max-w-full sm:max-w-[210px]">
-                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2 top-1.5" />
-                <input
-                  type="text"
-                  placeholder="Filtrar fatura/ATCUD..."
-                  value={pesquisa}
-                  onChange={e => setPesquisa(e.target.value)}
-                  className="w-full text-xs font-mono bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#253a52] rounded pl-7 pr-6 py-1 text-foreground"
-                />
-                {pesquisa && (
-                  <button
-                    type="button"
-                    onClick={() => setPesquisa('')}
-                    className="absolute right-1.5 top-1.5 text-slate-500 hover:text-foreground cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
+              <TableSearchInput
+                value={pesquisa}
+                onChange={setPesquisa}
+                placeholder="Filtrar fatura/ATCUD..."
+                count={anuladas.length}
+                total={totalGlobal}
+                className="w-full sm:w-auto sm:min-w-[190px] max-w-full sm:max-w-[250px]"
+                title="Pesquisa destacada por fatura, ATCUD, NIF ou nome"
+              />
 
-              <div className="flex items-center space-x-0.5 bg-white dark:bg-[#0c1520] p-0.5 rounded border border-slate-200 dark:border-[#1e344f] text-[10.5px] font-mono">
+              <div className="flex items-center space-x-0.5 bg-white dark:bg-[#222733] p-0.5 rounded border border-slate-200 dark:border-[#313b4c] text-[10.5px] font-mono">
                 <button
                   type="button"
                   onClick={() => setOrigemFiltro('todos')}
@@ -790,25 +780,25 @@ export function InconformidadesView({
               onClick={() => assistenteAberto && setPassoAssistente(3)}
               className={`flex items-center gap-1.5 px-2 py-1 rounded border transition ${
                 assistenteAberto && passoAssistente === 3
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span
                   className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                    passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                    passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   ③ Período
                 </span>
               )}
-              <div data-evo-guide-target="ano-selector" className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] border border-[#0284c7] dark:border-sky-600 rounded px-1.5 py-0.5">
+              <div data-evo-guide-target="ano-selector" className="flex items-center space-x-1 bg-white dark:bg-[#222733] border border-[#0284c7] dark:border-sky-600 rounded px-1.5 py-0.5">
                 <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400 shrink-0" />
                 <button
                   type="button"
                   onClick={() => atualizarAno(anoAtivo - 1)}
-                  className="p-0.5 hover:bg-sky-100 dark:hover:bg-[#14304d] rounded text-foreground cursor-pointer"
+                  className="p-0.5 hover:bg-sky-100 dark:hover:bg-[#153a52] rounded text-foreground cursor-pointer"
                   title="Exercício Anterior"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -823,7 +813,7 @@ export function InconformidadesView({
                   className={`p-0.5 rounded ${
                     anoAtivo >= anoAtual
                       ? 'opacity-20 cursor-not-allowed text-muted-foreground'
-                      : 'hover:bg-sky-100 dark:hover:bg-[#14304d] text-foreground cursor-pointer'
+                      : 'hover:bg-sky-100 dark:hover:bg-[#153a52] text-foreground cursor-pointer'
                   }`}
                   title="Exercício Seguinte"
                 >
@@ -838,14 +828,14 @@ export function InconformidadesView({
               onClick={() => assistenteAberto && setPassoAssistente(4)}
               className={`flex items-center space-x-2 px-2 py-1 rounded border transition ${
                 assistenteAberto && passoAssistente === 4
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span
                   className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                    passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                    passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   ④ Iniciar
@@ -856,7 +846,7 @@ export function InconformidadesView({
                 type="button"
                 data-evo-guide-target="btn-opcoes"
                 onClick={() => setModalScrapeAberto(true)}
-                className="px-2 py-1.5 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#1a2d42] border border-slate-300 dark:border-[#253a52] text-[11px] font-mono font-semibold text-foreground cursor-pointer"
+                className="px-2 py-1.5 rounded bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[11px] font-mono font-semibold text-foreground cursor-pointer"
                 title="Abrir opções avançadas de sincronização por empresa ou mês"
               >
                 Opções
@@ -876,17 +866,17 @@ export function InconformidadesView({
           </div>
 
           {/* 4. Tabela de Documentos Anulados e Inconformidades */}
-          <div className="flex-1 min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col relative">
-        <div className="relative evo-card-signature flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] shrink-0 before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
+          <div className="flex-1 min-h-0 bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] shadow-2xs overflow-hidden flex flex-col relative">
+        <div className="relative evo-card-signature flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#222733] shrink-0 before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
           <div className="flex items-center flex-wrap gap-2">
             <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
               Registos de Anulação e Inconformidades
             </span>
-            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] text-[10.5px] font-mono font-bold text-foreground tabular-nums">
+            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[10.5px] font-mono font-bold text-foreground tabular-nums">
               {anuladas.length.toLocaleString('pt-PT')} / {totalFiltrado.toLocaleString('pt-PT')}
             </span>
             {nifFiltro ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] dark:border-sky-600 text-[11px] font-mono text-[#0284c7] dark:text-sky-300 font-bold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] dark:border-sky-600 text-[11px] font-mono text-[#0284c7] dark:text-sky-300 font-bold">
                 <span>{ofuscarNif(nifFiltro)}</span>
                 <span>·</span>
                 <span className="font-sans truncate max-w-[260px]">
@@ -913,8 +903,8 @@ export function InconformidadesView({
         </div>
 
         {carregando && (
-          <div className="absolute inset-0 bg-white dark:bg-[#0c1520] flex items-center justify-center z-30">
-            <div className="flex items-center space-x-2 px-4 py-2 rounded-md bg-slate-100 dark:bg-[#132233] border border-[#d7e0ea] dark:border-[#222f3e] shadow-md">
+          <div className="absolute inset-0 bg-white dark:bg-[#222733] flex items-center justify-center z-30">
+            <div className="flex items-center space-x-2 px-4 py-2 rounded-md bg-slate-100 dark:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c] shadow-md">
               <Loader2 className="w-4 h-4 animate-spin text-[#0284c7]" />
               <span className="text-xs font-mono font-semibold text-foreground">A carregar documentos anulados...</span>
             </div>
@@ -929,10 +919,10 @@ export function InconformidadesView({
           </div>
         ) : anuladas.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center select-none">
-            <div className="w-12 h-12 rounded-full bg-emerald-50 dark:bg-[#091e1a] border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400 mb-3">
+            <div className="w-12 h-12 rounded-full bg-emerald-50 dark:bg-[#102e26] border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400 mb-3">
               <ShieldCheck className="w-6 h-6" />
             </div>
-            <h3 className="font-display font-light text-base text-foreground mb-1">
+            <h3 className="font-display font-medium text-base text-foreground mb-1">
               Nenhum Documento Anulado para os Filtros Selecionados
             </h3>
             <p className="font-mono text-xs text-slate-600 dark:text-slate-300 max-w-md leading-relaxed">
@@ -944,7 +934,7 @@ export function InconformidadesView({
         ) : (
           <div className="flex-1 overflow-auto">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="sticky top-0 bg-slate-100 dark:bg-[#132233] border-b border-[#d7e0ea] dark:border-[#222f3e] z-20">
+              <thead className="sticky top-0 bg-slate-100 dark:bg-[#293140] border-b border-[#d7e0ea] dark:border-[#313b4c] z-20">
                 <tr className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 select-none">
                   <th onClick={() => handleSort('data_emissao')} className="py-2 px-3 cursor-pointer hover:text-[#0284c7] whitespace-nowrap">
                     Data Emissão {renderSortIcon('data_emissao')}
@@ -981,7 +971,7 @@ export function InconformidadesView({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#d7e0ea] dark:divide-[#1e2c3d] font-mono">
+              <tbody className="divide-y divide-[#d7e0ea] dark:divide-[#313b4c] font-mono">
                 {anuladas.map((item, idx) => {
                   const isVendas = item.modulo === 'vendas';
                   const isForense = item.is_inconformidade;
@@ -997,8 +987,8 @@ export function InconformidadesView({
                         <span
                           className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-bold border ${
                             isVendas
-                              ? 'bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
-                              : 'bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-700'
+                              ? 'bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                              : 'bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-700'
                           }`}
                         >
                           {isVendas ? <TrendingUp className="w-3 h-3" /> : <ShoppingCart className="w-3 h-3" />}
@@ -1038,7 +1028,7 @@ export function InconformidadesView({
                       <td className="py-2 px-3 text-center whitespace-nowrap">
                         {isForense ? (
                           <span
-                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-[#231a09] text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-[#352811] text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
                             title="Documento importado inicialmente como Normal (N) e posteriormente anulado (A) no Portal das Finanças"
                           >
                             <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -1046,7 +1036,7 @@ export function InconformidadesView({
                           </span>
                         ) : (
                           <span
-                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-[#240e14] text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700"
+                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-[#3b191f] text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700"
                             title="Documento recolhido diretamente no estado Anulado (A) no Portal das Finanças"
                           >
                             <span>ANULADO AT (A)</span>
@@ -1109,13 +1099,13 @@ export function InconformidadesView({
       {/* 5. Modal Executivo de Sincronização de Anulados na AT */}
       {modalScrapeAberto && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-lg p-5 max-w-lg w-full shadow-2xl space-y-4 before:content-[''] before:absolute before:left-0 before:top-3 before:h-5 before:w-0.5 before:bg-[#0284c7] before:z-20">
-            <div className="flex items-start justify-between border-b border-[#d7e0ea] dark:border-[#222f3e] pb-3">
+          <div className="relative evo-card-signature bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-lg p-5 max-w-lg w-full shadow-2xl space-y-4 before:content-[''] before:absolute before:left-0 before:top-3 before:h-5 before:w-0.5 before:bg-[#0284c7] before:z-20">
+            <div className="flex items-start justify-between border-b border-[#d7e0ea] dark:border-[#313b4c] pb-3">
               <div>
                 <span className="text-[10px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400 block">
                   PORTAL DAS FINANÇAS · SINCRONIZAÇÃO DE ANULADOS
                 </span>
-                <h3 className="font-display font-light text-base text-foreground mt-0.5 flex items-center space-x-2">
+                <h3 className="font-display font-medium text-base text-foreground mt-0.5 flex items-center space-x-2">
                   <Play className="w-4 h-4 text-[#0284c7] fill-current" />
                   <span>Sincronizar Faturas Anuladas</span>
                 </h3>
@@ -1124,7 +1114,7 @@ export function InconformidadesView({
                 type="button"
                 onClick={() => setModalScrapeAberto(false)}
                 disabled={scrapeExecutando}
-                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#1a2c40] text-slate-600 dark:text-slate-300 cursor-pointer"
+                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#293140] text-slate-600 dark:text-slate-300 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1132,7 +1122,7 @@ export function InconformidadesView({
 
             <div className="space-y-3 font-mono text-xs">
               {/* Modo: Individual vs Lote em 2.º Plano */}
-              <div className="grid grid-cols-2 gap-2 bg-slate-100 dark:bg-[#132233] p-1 rounded border border-slate-300 dark:border-[#253a52]">
+              <div className="grid grid-cols-2 gap-2 bg-slate-100 dark:bg-[#293140] p-1 rounded border border-slate-300 dark:border-[#313b4c]">
                 <button
                   type="button"
                   onClick={() => setModoSync('individual')}
@@ -1183,7 +1173,7 @@ export function InconformidadesView({
                     value={scrapeModulo}
                     onChange={e => setScrapeModulo(e.target.value as any)}
                     disabled={scrapeExecutando}
-                    className="w-full bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded p-2 text-foreground cursor-pointer"
+                    className="w-full bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] rounded p-2 text-foreground cursor-pointer"
                   >
                     <option value="compras">Compras (Adquirente)</option>
                     <option value="vendas">Vendas (Emitente)</option>
@@ -1201,13 +1191,13 @@ export function InconformidadesView({
                       value={scrapeAno}
                       onChange={e => setScrapeAno(parseInt(e.target.value, 10))}
                       disabled={scrapeExecutando}
-                      className="w-full bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded p-2 text-foreground text-center"
+                      className="w-full bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] rounded p-2 text-foreground text-center"
                     />
                     <select
                       value={scrapeMes}
                       onChange={e => setScrapeMes(parseInt(e.target.value, 10))}
                       disabled={scrapeExecutando}
-                      className="w-full bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded p-2 text-foreground cursor-pointer"
+                      className="w-full bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] rounded p-2 text-foreground cursor-pointer"
                     >
                       <option value={0}>Ano Todo</option>
                       {Array.from({ length: 12 }, (_, i) => i + 1).map(m => (
@@ -1221,7 +1211,7 @@ export function InconformidadesView({
               </div>
 
               {scrapeErro && (
-                <div className="p-2.5 rounded bg-rose-50 dark:bg-[#240e14] border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-300 text-xs flex items-start space-x-2">
+                <div className="p-2.5 rounded bg-rose-50 dark:bg-[#3b191f] border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-300 text-xs flex items-start space-x-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <span className="font-bold block">Falha na Sincronização:</span>
@@ -1231,7 +1221,7 @@ export function InconformidadesView({
               )}
 
               {scrapeResultado && (
-                <div className="p-2.5 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 text-xs flex items-start space-x-2">
+                <div className="p-2.5 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 text-xs flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold block">Operação Concluída:</span>
@@ -1244,12 +1234,12 @@ export function InconformidadesView({
               )}
             </div>
 
-            <div className="flex items-center justify-end space-x-2 border-t border-[#d7e0ea] dark:border-[#222f3e] pt-3">
+            <div className="flex items-center justify-end space-x-2 border-t border-[#d7e0ea] dark:border-[#313b4c] pt-3">
               <button
                 type="button"
                 onClick={() => setModalScrapeAberto(false)}
                 disabled={scrapeExecutando}
-                className="px-3 py-1.5 rounded border border-[#d7e0ea] dark:border-[#222f3e] text-foreground hover:bg-slate-100 dark:hover:bg-[#16273b] font-mono text-xs cursor-pointer"
+                className="px-3 py-1.5 rounded border border-[#d7e0ea] dark:border-[#313b4c] text-foreground hover:bg-slate-100 dark:hover:bg-[#293140] font-mono text-xs cursor-pointer"
               >
                 Fechar
               </button>

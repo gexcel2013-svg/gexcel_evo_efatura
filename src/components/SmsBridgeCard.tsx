@@ -183,14 +183,14 @@ export function SmsBridgeCard() {
 
   return (
     <div className="space-y-4">
-      <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-5 space-y-5 shadow-2xs text-foreground before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] before:z-20">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-[#222f3e] pb-3">
+      <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-5 space-y-5 shadow-2xs text-foreground before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] before:z-20">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-[#313b4c] pb-3">
           <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded bg-sky-100 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800 flex items-center justify-center text-[#0284c7] dark:text-sky-400">
+            <div className="w-8 h-8 rounded bg-sky-100 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 flex items-center justify-center text-[#0284c7] dark:text-sky-400">
               <Smartphone className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-display font-light text-base text-foreground">Ponte SMS 2FA (RAM Zero-Storage)</h3>
+              <h3 className="font-display font-medium text-base text-foreground">Ponte SMS 2FA (RAM Zero-Storage)</h3>
               <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300">
                 TTL 5 min em RAM · Destruição imediata após uso · Filtro anti-SMS pessoais
               </p>
@@ -198,7 +198,7 @@ export function SmsBridgeCard() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>
                 {config?.status?.codigos_ativos
@@ -210,7 +210,7 @@ export function SmsBridgeCard() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-          <div className="lg:col-span-4 flex flex-col items-center justify-center p-4 rounded border border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#07121c] space-y-2">
+          <div className="lg:col-span-4 flex flex-col items-center justify-center p-4 rounded border border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#15181f] space-y-2">
             {config?.qr_svg ? (
               <div
                 className="p-2 bg-white rounded border border-slate-200"
@@ -227,7 +227,7 @@ export function SmsBridgeCard() {
           </div>
 
           <div className="lg:col-span-8 space-y-3">
-            <div className="p-4 rounded border border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#07121c] space-y-3">
+            <div className="p-4 rounded border border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#15181f] space-y-3">
               <div className="text-xs font-mono font-bold text-[#0284c7] dark:text-sky-400 uppercase tracking-wider">
                 Como ligar em 3 passos simples
               </div>
@@ -270,7 +270,7 @@ export function SmsBridgeCard() {
               <button
                 type="button"
                 onClick={() => setAvancadoAberto(v => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] hover:border-[#0284c7] text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] hover:border-[#0284c7] text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
               >
                 {avancadoAberto ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 <span>Opções avançadas / iPhone</span>
@@ -278,14 +278,14 @@ export function SmsBridgeCard() {
             </div>
 
             {avancadoAberto && (
-              <div className="p-4 rounded border border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#07121c] space-y-3">
+              <div className="p-4 rounded border border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#15181f] space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {config?.painel_url && (
                     <a
                       href={config.painel_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] hover:border-[#0284c7] text-xs font-mono font-semibold text-[#0284c7] dark:text-sky-400"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] hover:border-[#0284c7] text-xs font-mono font-semibold text-[#0284c7] dark:text-sky-400"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>Abrir Página Telemóvel</span>
@@ -313,7 +313,7 @@ export function SmsBridgeCard() {
                 </div>
 
                 {msgTeste && (
-                  <div className="px-3 py-2 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-mono text-xs flex items-center gap-2">
+                  <div className="px-3 py-2 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-400 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-mono text-xs flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     <span>{msgTeste}</span>
                   </div>
@@ -328,18 +328,18 @@ export function SmsBridgeCard() {
                       type="button"
                       onClick={copiarWebhook}
                       disabled={!config?.webhook_url}
-                      className="px-2.5 py-1 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] hover:border-[#0284c7] text-xs font-mono font-semibold text-foreground flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] hover:border-[#0284c7] text-xs font-mono font-semibold text-foreground flex items-center gap-1 cursor-pointer"
                     >
                       <Copy className="w-3 h-3 text-[#0284c7]" />
                       <span>{copiado ? 'Copiado!' : 'Copiar Endereço'}</span>
                     </button>
                   </div>
-                  <div className="px-2.5 py-2 rounded bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] font-mono text-[11px] text-[#0284c7] dark:text-sky-300 break-all select-all">
+                  <div className="px-2.5 py-2 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] font-mono text-[11px] text-[#0284c7] dark:text-sky-300 break-all select-all">
                     {config?.webhook_url || 'A carregar endereço...'}
                   </div>
                 </div>
 
-                <div className="p-3 rounded border border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] space-y-1.5 text-xs">
+                <div className="p-3 rounded border border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#222733] space-y-1.5 text-xs">
                   <div className="font-mono font-bold text-[#0284c7] dark:text-sky-400">
                     iPhone / iOS (App Atalhos Apple)
                   </div>
@@ -356,10 +356,10 @@ export function SmsBridgeCard() {
       </div>
 
       {/* Gestão de Proteção 2FA por Entidade */}
-      <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-5 space-y-4 shadow-2xs text-foreground before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] before:z-20">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[#222f3e] pb-3">
+      <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-5 space-y-4 shadow-2xs text-foreground before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] before:z-20">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[#313b4c] pb-3">
           <div>
-            <h4 className="font-display font-light text-base text-foreground">Entidades com 2FA / Autorização SMS</h4>
+            <h4 className="font-display font-medium text-base text-foreground">Entidades com 2FA / Autorização SMS</h4>
             <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300">
               Apenas entidades em «SMS 2FA Ativo» usam esta ponte. Restantes entidades com 2FA são bloqueadas automaticamente.
             </p>
@@ -367,7 +367,7 @@ export function SmsBridgeCard() {
           <button
             type="button"
             onClick={carregarDados}
-            className="px-2.5 py-1 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-xs font-mono font-semibold text-foreground flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-xs font-mono font-semibold text-foreground flex items-center gap-1 cursor-pointer"
           >
             <RefreshCw className="w-3 h-3" />
             <span>Atualizar</span>
@@ -381,12 +381,12 @@ export function SmsBridgeCard() {
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Procurar empresa ou NIF para autorizar Ponte SMS (ex: Beatriz)..."
-            className="w-full h-9 pl-8 pr-3 rounded border border-slate-300 dark:border-[#222f3e] bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+            className="w-full h-9 pl-8 pr-3 rounded border border-slate-300 dark:border-[#313b4c] bg-slate-50 dark:bg-[#15181f] text-xs font-mono text-foreground outline-hidden focus:ring-1 focus:ring-[#0284c7]"
           />
         </div>
 
         {resultadosBusca.length > 0 && (
-          <div className="rounded border border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#07121c] divide-y divide-slate-200 dark:divide-[#222f3e]">
+          <div className="rounded border border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#15181f] divide-y divide-slate-200 dark:divide-[#313b4c]">
             {resultadosBusca.map((ent) => {
               const n = (ent.nif || ent.nif_cc || '').trim();
               const est = entidades2fa[n]?.estado;
@@ -425,7 +425,7 @@ export function SmsBridgeCard() {
         )}
 
         {listaMarcadas.length === 0 ? (
-          <div className="p-4 rounded border border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#07121c] text-xs font-mono text-slate-700 dark:text-slate-300">
+          <div className="p-4 rounded border border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#15181f] text-xs font-mono text-slate-700 dark:text-slate-300">
             Ainda não existem entidades marcadas como «2FA Bloqueado» ou «SMS 2FA Ativo».
           </div>
         ) : (
@@ -450,9 +450,9 @@ export function SmsBridgeCard() {
                     className="w-full sm:w-72"
                   />
                 </div>
-                <div className="rounded border border-[#d7e0ea] dark:border-[#222f3e] overflow-auto max-h-[45vh]">
+                <div className="rounded border border-[#d7e0ea] dark:border-[#313b4c] overflow-auto max-h-[45vh]">
                   <table className="w-full text-xs font-mono border-collapse">
-                    <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#222f3e]">
+                    <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-200 border-b border-[#d7e0ea] dark:border-[#313b4c]">
                       <tr>
                         <th className="py-2 px-3 text-left">NIF</th>
                         <th className="py-2 px-3 text-left">Entidade</th>
@@ -460,23 +460,23 @@ export function SmsBridgeCard() {
                         <th className="py-2 px-3 text-right">Ações</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-[#222f3e]">
+                    <tbody className="divide-y divide-slate-200 dark:divide-[#313b4c]">
                       {listaFiltrada.map(([nif, info]) => {
                   const autorizado = info.estado === 'sms_autorizado';
                   return (
-                    <tr key={nif} className="bg-white dark:bg-[#0c1520]">
+                    <tr key={nif} className="bg-white dark:bg-[#222733]">
                       <td className="py-2 px-3 font-bold text-[#0284c7] dark:text-sky-400">{nif}</td>
                       <td className="py-2 px-3 font-sans text-foreground">{mapaNomes.get(nif) || 'Entidade'}</td>
                       <td className="py-2 px-3">
                         {autorizado ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700 font-bold text-[11px]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700 font-bold text-[11px]">
                             <ShieldCheck className="w-3 h-3" />
                             <span>SMS 2FA Ativo</span>
                           </span>
                         ) : (
                           <span
                             title={info.detalhe}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 dark:bg-[#231a08] text-amber-900 dark:text-amber-300 border border-amber-400 dark:border-amber-700 font-bold text-[11px]"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 dark:bg-[#352811] text-amber-900 dark:text-amber-300 border border-amber-400 dark:border-amber-700 font-bold text-[11px]"
                           >
                             <Lock className="w-3 h-3" />
                             <span>2FA Bloqueado</span>
@@ -490,7 +490,7 @@ export function SmsBridgeCard() {
                               type="button"
                               disabled={ocupadoNif === nif}
                               onClick={() => aplicarAcao2fa(nif, 'bloquear')}
-                              className="px-2 py-0.5 rounded bg-amber-50 dark:bg-[#231a08] border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-semibold text-[11px] cursor-pointer"
+                              className="px-2 py-0.5 rounded bg-amber-50 dark:bg-[#352811] border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-semibold text-[11px] cursor-pointer"
                             >
                               Bloquear
                             </button>
@@ -499,7 +499,7 @@ export function SmsBridgeCard() {
                               type="button"
                               disabled={ocupadoNif === nif}
                               onClick={() => aplicarAcao2fa(nif, 'autorizar_sms')}
-                              className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 font-semibold text-[11px] cursor-pointer"
+                              className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 font-semibold text-[11px] cursor-pointer"
                             >
                               Autorizar SMS
                             </button>
@@ -509,7 +509,7 @@ export function SmsBridgeCard() {
                             disabled={ocupadoNif === nif}
                             onClick={() => aplicarAcao2fa(nif, 'limpar')}
                             title="Reavaliar no próximo acesso à AT"
-                            className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-slate-700 dark:text-slate-200 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-200 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                           >
                             <RotateCcw className="w-2.5 h-2.5" />
                             <span>Reavaliar</span>

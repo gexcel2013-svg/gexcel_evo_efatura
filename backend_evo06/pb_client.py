@@ -1105,6 +1105,13 @@ def init_controlo_db():
             );
             """)
             c.execute("CREATE INDEX IF NOT EXISTS `idx_nif_nomes_nif` ON `nif_nomes_cache` (`nif`);")
+            c.execute("""
+            CREATE TABLE IF NOT EXISTS `entidades_estado_efatura` (
+                `nif` TEXT PRIMARY KEY,
+                `ativo` INTEGER NOT NULL DEFAULT 1,
+                `updated_at` TEXT DEFAULT ''
+            );
+            """)
             conn.commit()
         with _CONTROLO_DBS_LOCK:
             _CONTROLO_DBS_INITIALIZED.add(db_path)
@@ -1431,7 +1438,12 @@ def avaliar_acesso_entidade(nif: str, auth_user: Optional[Dict[str, Any]] = None
     return _evaluate_entity_access({}, u)
 
 
-def _carregar_entidades_db_evo12(db_path: str, por_nif: Dict[str, Dict[str, Any]], origem: str = "evo12_gestor_entidades") -> None:
+def _carregar_entidades_db_evo12(
+    db_path: str,
+    por_nif: Dict[str, Dict[str, Any]],
+    origem: str = "evo12_gestor_entidades",
+    incluir_inativas: bool = False,
+) -> None:
     """Lê entidades_base + entidades_senhas de uma base SQLite EVO-12 para o dicionário por NIF."""
     try:
         with sqlite3.connect(db_path, timeout=5) as conn:
@@ -1445,6 +1457,7 @@ def _carregar_entidades_db_evo12(db_path: str, por_nif: Dict[str, Dict[str, Any]
             sel_resp = "eb.responsavel_user_id as responsavel_user_id" if "responsavel_user_id" in eb_cols else "'' as responsavel_user_id"
             sel_supl = "eb.suplentes_json as suplentes_json" if "suplentes_json" in eb_cols else "'[]' as suplentes_json"
             sel_priv = "eb.privada_admin as privada_admin" if "privada_admin" in eb_cols else "0 as privada_admin"
+            sel_upd = "eb.updated as eb_updated" if "updated" in eb_cols else "'' as eb_updated"
             c.execute(f"""
                 SELECT eb.id as pb_id,
                        eb.idcli as cod,
@@ -1455,6 +1468,7 @@ def _carregar_entidades_db_evo12(db_path: str, por_nif: Dict[str, Dict[str, Any]
                        {sel_resp},
                        {sel_supl},
                        {sel_priv},
+                       {sel_upd},
                        es.utilizador_efatura as utilizador_efatura,
                        es.password_efatura as password_efatura,
                        es.utilizador_at as utilizador_at,
@@ -1471,7 +1485,8 @@ def _carregar_entidades_db_evo12(db_path: str, por_nif: Dict[str, Dict[str, Any]
                 if len(nif_clean) != 9:
                     continue
                 ativo_val = r["ativo"]
-                if ativo_val in (0, False, "0", "false", "False"):
+                ativo_bool = ativo_val not in (0, False, "0", "false", "False")
+                if not incluir_inativas and not ativo_bool:
                     continue
 
                 p_efat = str(r["password_efatura"] or "").strip()
@@ -1498,7 +1513,8 @@ def _carregar_entidades_db_evo12(db_path: str, por_nif: Dict[str, Dict[str, Any]
                         "nif": nif_clean,
                         "nif_cc": str(r["nif_cc"] or nif_clean).strip(),
                         "nomecli": nome_cli,
-                        "ativo": True,
+                        "ativo": ativo_bool,
+                        "updated_at": str(r["eb_updated"] or "").strip(),
                         "subutilizador": sub_raw or nif_clean,
                         "password": pwd_dec,
                         "senha_invalida_at": str(r["senha_invalida_at"] or "").strip(),
@@ -1510,6 +1526,142 @@ def _carregar_entidades_db_evo12(db_path: str, por_nif: Dict[str, Dict[str, Any]
                     }
     except Exception as e_pb:
         LOGGER.debug(f"Aviso ao ler Gestor de Entidades EVO-12 ({db_path}): {e_pb}")
+
+
+def obter_mapa_estado_ativo_efatura() -> Dict[str, Dict[str, Any]]:
+    """Lê o estado ativo/inativo persistido localmente em entidades_estado_efatura (controlo_geral.db)."""
+    out: Dict[str, Dict[str, Any]] = {}
+    ctrl_db = obter_db_controlo_path()
+    if not ctrl_db or not os.path.exists(ctrl_db):
+        return out
+    try:
+        init_controlo_db()
+        with db_connect(ctrl_db, timeout=5) as conn:
+            c = conn.cursor()
+            c.execute("SELECT nif, ativo, updated_at FROM entidades_estado_efatura")
+            for nif_val, ativo_val, upd_val in c.fetchall():
+                nif_clean = re.sub(r"[^0-9]", "", str(nif_val or ""))[:9]
+                if len(nif_clean) != 9:
+                    continue
+                out[nif_clean] = {
+                    "ativo": bool(int(ativo_val) if ativo_val is not None else 1),
+                    "updated_at": str(upd_val or "").strip(),
+                }
+    except Exception as e_st:
+        LOGGER.debug(f"Aviso ao ler entidades_estado_efatura: {e_st}")
+    return out
+
+
+def _aplicar_overrides_estado_ativo(
+    entidades: List[Dict[str, Any]],
+    incluir_inativas: bool = False,
+) -> List[Dict[str, Any]]:
+    mapa = obter_mapa_estado_ativo_efatura()
+    if not mapa and incluir_inativas:
+        return entidades
+    filtradas: List[Dict[str, Any]] = []
+    for ent in entidades:
+        nif_clean = re.sub(r"[^0-9]", "", str(ent.get("nif") or ent.get("nif_cc") or ""))[:9]
+        ovr = mapa.get(nif_clean)
+        if ovr:
+            origem = str(ent.get("origem") or "")
+            ent_upd = str(ent.get("updated_at") or "").strip()
+            ovr_upd = str(ovr.get("updated_at") or "").strip()
+            from_db = origem in ("evo12_gestor_entidades", "evo12_workspace_ram")
+            if not from_db or (ovr_upd and (not ent_upd or ovr_upd >= ent_upd)):
+                ent["ativo"] = bool(ovr["ativo"])
+        if incluir_inativas or bool(ent.get("ativo", True)):
+            filtradas.append(ent)
+    return filtradas
+
+
+def definir_estado_ativo_entidades(nifs: List[str], ativo: bool) -> Dict[str, Any]:
+    """Ativa ou desativa entidades na base do Gestor (data.db / RAM) e em entidades_estado_efatura."""
+    nifs_validos: List[str] = []
+    seen = set()
+    for n in nifs or []:
+        nc = re.sub(r"[^0-9]", "", str(n or "")).strip()[:9]
+        if len(nc) == 9 and nc not in seen:
+            seen.add(nc)
+            nifs_validos.append(nc)
+
+    if not nifs_validos:
+        return {"atualizadas": 0, "nifs": [], "ativo": bool(ativo), "gravado_gestor_db": False}
+
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] + "Z"
+    ativo_int = 1 if ativo else 0
+    gravado_db = False
+
+    # 1. Atualizar data.db efémero em RAM (Cloud) ou data.db local (EVO-12)
+    candidatos_db: List[str] = []
+    try:
+        db_ws = obter_db_workspace_evo12_ram()
+        if db_ws and os.path.exists(db_ws):
+            candidatos_db.append(db_ws)
+    except Exception:
+        pass
+    try:
+        import workspace_context
+        if not workspace_context.is_cloud_zero_storage():
+            for d in obter_dbs_gestor_entidades_evo12():
+                if d and os.path.exists(d) and d not in candidatos_db:
+                    candidatos_db.append(d)
+    except Exception:
+        pass
+
+    for db_path in candidatos_db:
+        try:
+            with sqlite3.connect(db_path, timeout=8) as conn:
+                conn.execute("PRAGMA busy_timeout=5000;")
+                c = conn.cursor()
+                c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='entidades_base'")
+                if not c.fetchone():
+                    continue
+                eb_cols = {r[1] for r in c.execute("PRAGMA table_info(entidades_base)").fetchall()}
+                has_updated = "updated" in eb_cols
+                for nc in nifs_validos:
+                    if has_updated:
+                        c.execute(
+                            "UPDATE entidades_base SET ativo = ?, updated = ? WHERE replace(nif, ' ', '') = ? OR replace(nif_cc, ' ', '') = ?",
+                            (ativo_int, now_iso, nc, nc),
+                        )
+                    else:
+                        c.execute(
+                            "UPDATE entidades_base SET ativo = ? WHERE replace(nif, ' ', '') = ? OR replace(nif_cc, ' ', '') = ?",
+                            (ativo_int, nc, nc),
+                        )
+                    if c.rowcount > 0:
+                        gravado_db = True
+                conn.commit()
+        except Exception as e_db:
+            LOGGER.warning(f"Aviso ao atualizar estado ativo em {db_path}: {e_db}")
+
+    # 2. Persistir override cronológico em controlo_geral.db (entidades_estado_efatura)
+    try:
+        init_controlo_db()
+        ctrl_db = obter_db_controlo_path()
+        with db_connect(ctrl_db, timeout=10) as conn:
+            conn.executemany(
+                "INSERT OR REPLACE INTO entidades_estado_efatura (nif, ativo, updated_at) VALUES (?, ?, ?)",
+                [(nc, ativo_int, now_iso) for nc in nifs_validos],
+            )
+            conn.commit()
+    except Exception as e_ctrl:
+        LOGGER.warning(f"Aviso ao gravar entidades_estado_efatura: {e_ctrl}")
+
+    # 3. Atualizar RAM do workspace se aplicável
+    try:
+        import workspace_context
+        workspace_context.atualizar_ativo_entidades_ram(nifs_validos, bool(ativo))
+    except Exception:
+        pass
+
+    return {
+        "atualizadas": len(nifs_validos),
+        "nifs": nifs_validos,
+        "ativo": bool(ativo),
+        "gravado_gestor_db": gravado_db,
+    }
 
 
 def obter_destino_recibos_verdes_gestor_evo12() -> Dict[str, Any]:
@@ -1604,7 +1756,7 @@ def obter_destino_recibos_verdes_gestor_evo12() -> Dict[str, Any]:
     return resultado
 
 
-def carregar_entidades_gestor_evo12() -> List[Dict[str, Any]]:
+def carregar_entidades_gestor_evo12(incluir_inativas: bool = False) -> List[Dict[str, Any]]:
     """
     Carrega de forma unificada todas as entidades e respetivas credenciais AT/e-Fatura:
     1. Fonte Primária: Gestor de Entidades da Plataforma (EVO-12 PocketBase / SafeDrive `entidades_base` + `entidades_senhas`).
@@ -1623,7 +1775,12 @@ def carregar_entidades_gestor_evo12() -> List[Dict[str, Any]]:
                 por_nif_ws: Dict[str, Dict[str, Any]] = {}
                 db_ws = obter_db_workspace_evo12_ram()
                 if db_ws:
-                    _carregar_entidades_db_evo12(db_ws, por_nif_ws, origem="evo12_workspace_ram")
+                    _carregar_entidades_db_evo12(
+                        db_ws,
+                        por_nif_ws,
+                        origem="evo12_workspace_ram",
+                        incluir_inativas=True,
+                    )
                 ents_ram = workspace_context.get_entidades_ram(ws_id)
                 for e in ents_ram:
                     nif_clean = re.sub(r"[^0-9]", "", str(e.get("nif") or "")).strip()[:9]
@@ -1631,6 +1788,7 @@ def carregar_entidades_gestor_evo12() -> List[Dict[str, Any]]:
                         continue
                     pwd_ram = str(e.get("password") or "").strip()
                     cod_ram = str(e.get("cod") or e.get("id_contab") or "").strip()
+                    ativo_ram = bool(e.get("ativo", True))
                     if nif_clean not in por_nif_ws:
                         por_nif_ws[nif_clean] = {
                             "id": nif_clean,
@@ -1639,7 +1797,7 @@ def carregar_entidades_gestor_evo12() -> List[Dict[str, Any]]:
                             "nif": nif_clean,
                             "nif_cc": str(e.get("nif_cc") or nif_clean).strip(),
                             "nomecli": str(e.get("nomecli") or f"Entidade {nif_clean}").strip(),
-                            "ativo": True,
+                            "ativo": ativo_ram,
                             "subutilizador": str(e.get("subutilizador") or nif_clean).strip(),
                             "password": pwd_ram,
                             "senha_invalida_at": str(e.get("senha_invalida_at") or "").strip(),
@@ -1652,7 +1810,10 @@ def carregar_entidades_gestor_evo12() -> List[Dict[str, Any]]:
                             por_nif_ws[nif_clean]["subutilizador"] = str(e.get("subutilizador") or nif_clean).strip()
                         if cod_ram and not por_nif_ws[nif_clean].get("cod"):
                             por_nif_ws[nif_clean]["cod"] = cod_ram
-                out_ws = list(por_nif_ws.values())
+                out_ws = _aplicar_overrides_estado_ativo(
+                    list(por_nif_ws.values()),
+                    incluir_inativas=incluir_inativas,
+                )
                 out_ws.sort(key=lambda x: (x.get("nomecli") or "").upper())
                 return out_ws
         except Exception as e_ws:
@@ -1664,7 +1825,12 @@ def carregar_entidades_gestor_evo12() -> List[Dict[str, Any]]:
 
     # 1. Ler do Gestor de Entidades (EVO-12 SQLite data.db)
     for db_evo12 in obter_dbs_gestor_entidades_evo12():
-        _carregar_entidades_db_evo12(db_evo12, por_nif, origem="evo12_gestor_entidades")
+        _carregar_entidades_db_evo12(
+            db_evo12,
+            por_nif,
+            origem="evo12_gestor_entidades",
+            incluir_inativas=True,
+        )
 
     # 2. Complementar com tCredenciais.xml (legado_bridge)
     try:
@@ -1747,7 +1913,10 @@ def carregar_entidades_gestor_evo12() -> List[Dict[str, Any]]:
         except Exception as e_ctrl:
             LOGGER.debug(f"Fallback SQLite controlo_geral: {e_ctrl}")
 
-    lista = list(por_nif.values())
+    lista = _aplicar_overrides_estado_ativo(
+        list(por_nif.values()),
+        incluir_inativas=incluir_inativas,
+    )
     lista.sort(key=lambda x: (x.get("nomecli") or "").upper())
     return lista
 
@@ -1783,13 +1952,13 @@ def get_entidade_id(nif):
         _CACHE_ENTIDADE_ID[cache_id_key] = (now_ts, res_id)
     return res_id
 
-def get_lista_entidades_ui():
+def get_lista_entidades_ui(incluir_inativas: bool = False):
     """
     Retorna a lista de entidades para a interface do utilizador, interligada diretamente
     com o Gestor de Entidades (EVO-12 PocketBase / SafeDrive) e tCredenciais.xml.
     """
     auth_user = _get_current_request_auth_user()
-    entidades = carregar_entidades_gestor_evo12()
+    entidades = carregar_entidades_gestor_evo12(incluir_inativas=incluir_inativas)
     out = []
     for e in entidades:
         acc = _evaluate_entity_access(e, auth_user)
@@ -3733,12 +3902,34 @@ def aplicar_retencao_anos(nif: str = None, tipo: str = "ambos", anos_retencao: i
 
     return resultado
 
+def _parse_taxas_lista(taxa=None, taxas: str = "") -> List[float]:
+    valores: List[float] = []
+    if taxas and str(taxas).strip():
+        for part in str(taxas).split(","):
+            p = part.strip().replace(",", ".")
+            if not p:
+                continue
+            try:
+                v = float(p)
+                if v not in valores:
+                    valores.append(v)
+            except ValueError:
+                pass
+    if not valores and taxa is not None and str(taxa).strip() != "":
+        try:
+            valores.append(float(taxa))
+        except ValueError:
+            pass
+    return valores
+
+
 def consultar_faturas_linhas_todas(
     tipo: str = "compras",
     data_inicio: str = "",
     data_fim: str = "",
     pesquisa: str = "",
     taxa = None,
+    taxas: str = "",
     limite: int = 250,
     offset: int = 0,
     ordenar_por: str = "data_emissao",
@@ -3800,13 +3991,14 @@ def consultar_faturas_linhas_todas(
     if data_fim:
         where_clauses.append("data_emissao <= ?")
         params.append(f"{data_fim} 23:59:59.999Z")
-    if taxa is not None and str(taxa).strip() != "":
-        try:
-            val_taxa = float(taxa)
-            where_clauses.append("taxa_percentagem = ?")
-            params.append(val_taxa)
-        except ValueError:
-            pass
+    lista_taxas = _parse_taxas_lista(taxa=taxa, taxas=taxas)
+    if len(lista_taxas) == 1:
+        where_clauses.append("taxa_percentagem = ?")
+        params.append(lista_taxas[0])
+    elif len(lista_taxas) > 1:
+        placeholders = ",".join("?" for _ in lista_taxas)
+        where_clauses.append(f"taxa_percentagem IN ({placeholders})")
+        params.extend(lista_taxas)
     if pesquisa and str(pesquisa).strip():
         termo = f"%{str(pesquisa).strip()}%"
         where_clauses.append("(fatura LIKE ? OR contraparte_nome LIKE ? OR contraparte_nif LIKE ? OR atcud LIKE ?)")
@@ -3906,6 +4098,7 @@ def consultar_faturas_linhas(
     data_fim: str = "",
     pesquisa: str = "",
     taxa = None,
+    taxas: str = "",
     limite: int = 250,
     offset: int = 0,
     ordenar_por: str = "data_emissao",
@@ -3926,6 +4119,7 @@ def consultar_faturas_linhas(
             data_fim=data_fim,
             pesquisa=pesquisa,
             taxa=taxa,
+            taxas=taxas,
             limite=limite,
             offset=offset,
             ordenar_por=ordenar_por,
@@ -3987,13 +4181,14 @@ def consultar_faturas_linhas(
         params.append(f"{data_fim} 23:59:59.999Z")
 
     # 3. Filtro de Taxa IVA
-    if taxa is not None and str(taxa).strip() != "":
-        try:
-            val_taxa = float(taxa)
-            where_clauses.append("taxa_percentagem = ?")
-            params.append(val_taxa)
-        except ValueError:
-            pass
+    lista_taxas = _parse_taxas_lista(taxa=taxa, taxas=taxas)
+    if len(lista_taxas) == 1:
+        where_clauses.append("taxa_percentagem = ?")
+        params.append(lista_taxas[0])
+    elif len(lista_taxas) > 1:
+        placeholders = ",".join("?" for _ in lista_taxas)
+        where_clauses.append(f"taxa_percentagem IN ({placeholders})")
+        params.extend(lista_taxas)
 
     # 4. Filtro de Pesquisa Textual (Fatura, Contraparte, NIF, ATCUD)
     if pesquisa and str(pesquisa).strip():

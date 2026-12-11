@@ -5,7 +5,6 @@ import {
   Play,
   Square,
   RotateCcw,
-  Search,
   FolderOpen,
   Copy,
   Check,
@@ -34,13 +33,16 @@ import {
   Lock,
   Clock,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  Power,
+  PowerOff
 } from 'lucide-react';
 import { type Entidade2faInfo } from './SmsBridgeCard';
 import { EmpresaSelectorCombobox } from './EmpresaSelectorCombobox';
 import { AssistenteImportacaoPanel } from './AssistenteImportacaoPanel';
 import { TableSearchInput } from './ui/TableSearchInput';
 import { matchesUniversalSearch } from '../lib/tableSearch';
+import { useTableBulkSelection } from '../lib/useTableBulkSelection';
 import {
   formatarUltimaExecucao,
   formatarUltimaExecucaoCompleta,
@@ -58,6 +60,7 @@ import {
   lerPoliticaRetencaoRecibosVerdesLocal,
   obterAlimentarXmlLegadoAtivo,
   guardarConfigXmlLegadoNoConectorLocal,
+  persistirEstadoAtivoEntidadesLocal,
   type PoliticaRetencaoRvLocal,
 } from '../lib/localFsBridge';
 import { getEvoSubdomainUrl } from '../lib/evoCrossAppBridge';
@@ -65,10 +68,12 @@ import { useAuth } from '../lib/auth';
 
 interface Entidade {
   id: string;
+  pb_id?: string;
   cod: string;
   nif: string;
   nif_cc?: string;
   nomecli: string;
+  ativo?: boolean;
   tem_credenciais_at: boolean;
   subutilizador?: string;
   pode_executar_download?: boolean;
@@ -233,6 +238,17 @@ export function RecibosVerdesView({
   const [senhasInvalidas, setSenhasInvalidas] = useState<Record<string, any>>({});
   const [entidades2fa, setEntidades2fa] = useState<Record<string, Entidade2faInfo>>({});
   const [pesquisaMatriz, setPesquisaMatriz] = useState<string>('');
+  const [filtroAtivo, setFiltroAtivo] = useState<'ativas' | 'inativas' | 'todas'>('ativas');
+  const [filtrosRapidos, setFiltrosRapidos] = useState<
+    Set<'com_dados' | 'sem_dados' | 'incompletos' | 'com_erro' | 'sem_credenciais' | 'selecionadas' | 'com_2fa'>
+  >(() => new Set());
+  const [alterandoEstadoAtivo, setAlterandoEstadoAtivo] = useState<boolean>(false);
+  const [undoToast, setUndoToast] = useState<{
+    mensagem: string;
+    items: Array<{ nif: string; pb_id?: string }>;
+    ativoAnterior: boolean;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
   const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
   const [nifMatrizFiltro, setNifMatrizFiltro] = useState<string>('');
   const [carregandoMatriz, setCarregandoMatriz] = useState<boolean>(false);
@@ -378,7 +394,7 @@ export function RecibosVerdesView({
     try {
       const [resCfg, resEnt] = await Promise.all([
         fetch('http://127.0.0.1:8015/api/recibos-verdes/config'),
-        fetch('http://127.0.0.1:8015/api/entidades'),
+        fetch('http://127.0.0.1:8015/api/entidades?incluir_inativas=1'),
       ]);
       if (resCfg.ok) {
         const cfg = await resCfg.json();
@@ -996,7 +1012,7 @@ export function RecibosVerdesView({
       alert('Selecione pelo menos um tipo de documento (Recibos Verdes ou Recibos de Renda).');
       return;
     }
-    const listaAlvo = linhasMatriz.filter(e => selecionadas.has(e.nif));
+    const listaAlvo = linhasMatriz.filter(e => selecionadas.has(e.nif) && e.ativo !== false);
     if (listaAlvo.length === 0) return;
     if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
       await garantirAcessoPastaLocalNoClique();
@@ -1186,6 +1202,89 @@ export function RecibosVerdesView({
     return Array.from(mapa.values()).sort((a, b) => (a.nomecli || '').localeCompare(b.nomecli || ''));
   }, [entidades, matrizEmpresas, resolverNomeEntidade]);
 
+  const contagensEstadoAtivo = useMemo(() => {
+    let ativas = 0;
+    let inativas = 0;
+    for (const e of entidades) {
+      if (e.ativo === false) inativas++;
+      else ativas++;
+    }
+    return { ativas, inativas, todas: entidades.length };
+  }, [entidades]);
+
+  const toggleFiltroRapido = (
+    chave: 'com_dados' | 'sem_dados' | 'incompletos' | 'com_erro' | 'sem_credenciais' | 'selecionadas' | 'com_2fa'
+  ) => {
+    setFiltrosRapidos(prev => {
+      const next = new Set(prev);
+      if (next.has(chave)) next.delete(chave);
+      else next.add(chave);
+      return next;
+    });
+  };
+
+  const limparTodosFiltrosMatriz = () => {
+    setFiltroAtivo('ativas');
+    setFiltrosRapidos(new Set());
+    setNifMatrizFiltro('');
+    setPesquisaMatriz('');
+  };
+
+  const alterarEstadoAtivoEntidadesRv = async (
+    alvoEntidades: Array<{ nif: string; pb_id?: string }>,
+    novoAtivo: boolean,
+    isUndo = false
+  ) => {
+    if (isReadOnlyUser || alterandoEstadoAtivo || alvoEntidades.length === 0) return;
+    const items = alvoEntidades
+      .map(e => ({
+        nif: (e.nif || '').trim(),
+        pb_id: e.pb_id,
+      }))
+      .filter(x => x.nif.length === 9);
+    if (items.length === 0) return;
+
+    const nifsSet = new Set(items.map(x => x.nif));
+    setAlterandoEstadoAtivo(true);
+    setEntidades(prev =>
+      prev.map(e => (nifsSet.has((e.nif || '').trim()) ? { ...e, ativo: novoAtivo } : e))
+    );
+    if (!novoAtivo) {
+      setSelecionadas(prev => {
+        const next = new Set(prev);
+        for (const n of nifsSet) next.delete(n);
+        return next;
+      });
+    }
+
+    try {
+      const res = await persistirEstadoAtivoEntidadesLocal(items, novoAtivo);
+      if (!res.ok) {
+        setEntidades(prev =>
+          prev.map(e => (nifsSet.has((e.nif || '').trim()) ? { ...e, ativo: !novoAtivo } : e))
+        );
+        setLoginStatusMsg({ tipo: 'erro', texto: res.mensagem });
+        window.setTimeout(() => setLoginStatusMsg(null), 4000);
+        return;
+      }
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+      if (!isUndo) {
+        setUndoToast({
+          mensagem: res.mensagem,
+          items,
+          ativoAnterior: !novoAtivo,
+        });
+        undoTimerRef.current = window.setTimeout(() => {
+          setUndoToast(null);
+        }, 5500);
+      } else {
+        setUndoToast(null);
+      }
+    } finally {
+      setAlterandoEstadoAtivo(false);
+    }
+  };
+
   const linhasMatriz = useMemo(() => {
     const mapaEnt = new Map<string, Entidade>();
     for (const e of entidades) {
@@ -1199,13 +1298,39 @@ export function RecibosVerdesView({
           cod: '',
           nif: nifXml,
           nomecli: resolverNomeEntidade(nifXml, `Entidade ${nifXml}`),
+          ativo: true,
           tem_credenciais_at: false,
         });
       }
     }
 
     const lista = Array.from(mapaEnt.values()).filter(ent => {
+      const isAtiva = ent.ativo !== false;
+      if (filtroAtivo === 'ativas' && !isAtiva) return false;
+      if (filtroAtivo === 'inativas' && isAtiva) return false;
+
       if (nifMatrizFiltro && ent.nif !== nifMatrizFiltro) return false;
+
+      if (filtrosRapidos.size > 0) {
+        const dadosEmp = matrizEmpresas[ent.nif];
+        const totalDocs = dadosEmp?.total_docs_ano || 0;
+        const job = jobsPorNif[ent.nif];
+        const info2fa = entidades2fa[ent.nif];
+        const temIncompleto = Boolean(dadosEmp?.tem_incompletos) || (dadosEmp?.meses_incompletos?.length || 0) > 0;
+        const temErro =
+          Boolean(senhasInvalidas[ent.nif]) ||
+          job?.status === 'erro' ||
+          info2fa?.estado === 'bloqueado_2fa';
+
+        if (filtrosRapidos.has('com_dados') && totalDocs <= 0) return false;
+        if (filtrosRapidos.has('sem_dados') && totalDocs > 0) return false;
+        if (filtrosRapidos.has('incompletos') && !temIncompleto) return false;
+        if (filtrosRapidos.has('com_erro') && !temErro) return false;
+        if (filtrosRapidos.has('sem_credenciais') && ent.tem_credenciais_at !== false) return false;
+        if (filtrosRapidos.has('selecionadas') && !selecionadas.has(ent.nif)) return false;
+        if (filtrosRapidos.has('com_2fa') && info2fa?.estado !== 'sms_autorizado') return false;
+      }
+
       if (pesquisaMatriz.trim()) {
         const info2fa = entidades2fa[ent.nif];
         const job = jobsPorNif[ent.nif];
@@ -1214,6 +1339,7 @@ export function RecibosVerdesView({
           ent.nomecli,
           ent.cod,
           ent.id,
+          isAtiva ? 'ativa' : 'inativa',
           ent.subutilizador,
           senhasInvalidas[ent.nif] ? `senha invalida ${senhasInvalidas[ent.nif]}` : '',
           info2fa?.estado === 'sms_autorizado' ? 'sms 2fa ativo autorizado' : info2fa?.estado,
@@ -1299,7 +1425,24 @@ export function RecibosVerdesView({
     });
 
     return lista;
-  }, [entidades, matrizEmpresas, ultimasExecucoesRv, nifMatrizFiltro, pesquisaMatriz, entidades2fa, senhasInvalidas, jobsPorNif, pendingNifs, batchNifs, sortColMatriz, sortDirMatriz, resolverNomeEntidade]);
+  }, [entidades, filtroAtivo, filtrosRapidos, selecionadas, matrizEmpresas, ultimasExecucoesRv, nifMatrizFiltro, pesquisaMatriz, entidades2fa, senhasInvalidas, jobsPorNif, pendingNifs, batchNifs, sortColMatriz, sortDirMatriz, resolverNomeEntidade]);
+
+  const orderedMatrizNifs = useMemo(() => linhasMatriz.map(e => e.nif), [linhasMatriz]);
+  const bulkSelectionRv = useTableBulkSelection({
+    orderedIds: orderedMatrizNifs,
+    selectedIds: selecionadas,
+    setSelectedIds: setSelecionadas,
+  });
+
+  const entidadesRvSelecionadasAtivas = useMemo(
+    () => entidades.filter(e => selecionadas.has((e.nif || '').trim()) && e.ativo !== false),
+    [entidades, selecionadas]
+  );
+
+  const entidadesRvSelecionadasInativas = useMemo(
+    () => entidades.filter(e => selecionadas.has((e.nif || '').trim()) && e.ativo === false),
+    [entidades, selecionadas]
+  );
 
   const resumoLote = useMemo(() => {
     const ativos = Object.values(jobsPorNif).filter(j => j.status === 'em_progresso').length;
@@ -1373,20 +1516,18 @@ export function RecibosVerdesView({
   };
 
   const toggleSelecionarTodas = () => {
-    if (selecionadas.size === linhasMatriz.length && linhasMatriz.length > 0) {
+    const elegiveis =
+      filtroAtivo === 'inativas' ? linhasMatriz : linhasMatriz.filter(e => e.ativo !== false);
+    const allSelected = elegiveis.length > 0 && elegiveis.every(e => selecionadas.has(e.nif));
+    if (allSelected) {
       setSelecionadas(new Set());
     } else {
-      setSelecionadas(new Set(linhasMatriz.map(e => e.nif)));
+      setSelecionadas(new Set(elegiveis.map(e => e.nif)));
     }
   };
 
   const toggleSelecionarNif = (nif: string) => {
-    setSelecionadas(prev => {
-      const next = new Set(prev);
-      if (next.has(nif)) next.delete(nif);
-      else next.add(nif);
-      return next;
-    });
+    bulkSelectionRv.handleItemClick(nif);
   };
 
   const aplicarAnoTodo = () => {
@@ -1443,10 +1584,10 @@ export function RecibosVerdesView({
             </span>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           </div>
-          <h1 className="text-xl text-foreground font-display font-light tracking-tight flex items-center flex-wrap gap-2 mt-0.5">
+          <h1 className="text-xl text-foreground font-display font-medium tracking-tight flex items-center flex-wrap gap-2 mt-0.5">
             <FileText className="w-5 h-5 text-[#0284c7] dark:text-sky-400 shrink-0" />
             <span>Recibos Verdes e Recibos de Renda</span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-mono font-bold bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border border-[#0284c7] dark:border-sky-700 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-mono font-bold bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border border-[#0284c7] dark:border-sky-700 shadow-2xs">
               <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
               Exercício {ano}
             </span>
@@ -1456,14 +1597,14 @@ export function RecibosVerdesView({
         {/* Alternadores de Vista, Assistente, Fluxo e Ano */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Sub-vista: Matriz vs Documentos */}
-          <div className="flex items-center bg-white dark:bg-[#0c1520] p-1 rounded-md border border-[#d7e0ea] dark:border-[#222f3e]">
+          <div className="flex items-center bg-white dark:bg-[#222733] p-1 rounded-md border border-[#d7e0ea] dark:border-[#313b4c]">
             <button
               type="button"
               onClick={() => setVista('matriz')}
               className={`px-2.5 py-1 rounded text-xs font-mono font-semibold flex items-center space-x-1.5 cursor-pointer transition ${
                 vista === 'matriz'
                   ? 'bg-[#0284c7] text-white'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#152334]'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
               }`}
             >
               <Table2 className="w-3.5 h-3.5" />
@@ -1475,7 +1616,7 @@ export function RecibosVerdesView({
               className={`px-2.5 py-1 rounded text-xs font-mono font-semibold flex items-center space-x-1.5 cursor-pointer transition ${
                 vista === 'documentos'
                   ? 'bg-[#0284c7] text-white'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#152334]'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
               }`}
             >
               <ListFilter className="w-3.5 h-3.5" />
@@ -1486,14 +1627,14 @@ export function RecibosVerdesView({
           {vista === 'documentos' && (
             <>
               {/* Compras vs Vendas (na vista de Documentos) */}
-              <div className="flex items-center bg-white dark:bg-[#0c1520] p-1 rounded-md border border-[#d7e0ea] dark:border-[#222f3e]">
+              <div className="flex items-center bg-white dark:bg-[#222733] p-1 rounded-md border border-[#d7e0ea] dark:border-[#313b4c]">
                 <button
                   type="button"
                   onClick={() => setTipoFluxo('compras')}
                   className={`px-2.5 py-1 rounded text-xs font-mono font-semibold flex items-center space-x-1.5 cursor-pointer transition ${
                     tipoFluxo === 'compras'
                       ? 'bg-[#0284c7] text-white'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#152334]'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
                   }`}
                 >
                   <ShoppingCart className="w-3.5 h-3.5" />
@@ -1505,7 +1646,7 @@ export function RecibosVerdesView({
                   className={`px-2.5 py-1 rounded text-xs font-mono font-semibold flex items-center space-x-1.5 cursor-pointer transition ${
                     tipoFluxo === 'vendas'
                       ? 'bg-emerald-600 text-white'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#152334]'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
                   }`}
                 >
                   <TrendingUp className="w-3.5 h-3.5" />
@@ -1514,12 +1655,12 @@ export function RecibosVerdesView({
               </div>
 
               {/* Seletor de Exercício (< Ano >) na vista de Documentos */}
-              <div className="flex items-center space-x-1 bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] dark:border-sky-500 rounded-md px-2 py-1 shadow-2xs">
+              <div className="flex items-center space-x-1 bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] dark:border-sky-500 rounded-md px-2 py-1 shadow-2xs">
                 <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400 shrink-0" />
                 <button
                   type="button"
                   onClick={() => onAnoChange(ano - 1)}
-                  className="p-0.5 hover:bg-sky-200 dark:hover:bg-[#14304d] rounded text-foreground transition-colors cursor-pointer"
+                  className="p-0.5 hover:bg-sky-200 dark:hover:bg-[#153a52] rounded text-foreground transition-colors cursor-pointer"
                   title="Exercício Anterior"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -1534,7 +1675,7 @@ export function RecibosVerdesView({
                   className={`p-0.5 rounded transition-colors ${
                     ano >= anoAtual
                       ? 'opacity-25 cursor-not-allowed text-slate-400'
-                      : 'hover:bg-sky-200 dark:hover:bg-[#14304d] text-foreground cursor-pointer'
+                      : 'hover:bg-sky-200 dark:hover:bg-[#153a52] text-foreground cursor-pointer'
                   }`}
                   title="Exercício Seguinte"
                 >
@@ -1550,7 +1691,7 @@ export function RecibosVerdesView({
             onClick={() => (assistenteAberto ? fecharAssistente() : abrirAssistente())}
             className={`px-3 py-1.5 rounded-md border font-mono text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-xs ${
               assistenteAberto
-                ? 'bg-sky-50 dark:bg-[#0a1929] border-[#0284c7] text-[#0284c7] dark:text-sky-300'
+                ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7] text-[#0284c7] dark:text-sky-300'
                 : 'bg-[#0284c7] hover:bg-[#0369a1] border-[#0284c7] text-white'
             }`}
             title="Abrir ou ocultar o Assistente Passo a Passo sincronizado com a interface"
@@ -1566,7 +1707,7 @@ export function RecibosVerdesView({
               carregarMatriz();
               if (vista === 'documentos') carregarDocumentos();
             }}
-            className="px-2.5 py-1.5 rounded-md bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] hover:bg-slate-100 dark:hover:bg-[#152334] text-xs font-mono font-semibold text-foreground flex items-center space-x-1.5 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-md bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] hover:bg-slate-100 dark:hover:bg-[#293140] text-xs font-mono font-semibold text-foreground flex items-center space-x-1.5 cursor-pointer"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${(carregandoMatriz || carregandoDetalhe) ? 'animate-spin text-[#0284c7]' : ''}`} />
             <span>Atualizar</span>
@@ -1579,10 +1720,10 @@ export function RecibosVerdesView({
         <div
           className={`px-3 py-2 rounded-md border text-xs font-mono flex items-center justify-between shrink-0 ${
             loginStatusMsg.tipo === 'erro'
-              ? 'bg-rose-50 dark:bg-[#240e14] border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+              ? 'bg-rose-50 dark:bg-[#3b191f] border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200'
               : loginStatusMsg.tipo === 'sucesso'
-              ? 'bg-emerald-50 dark:bg-[#091e1a] border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-              : 'bg-sky-50 dark:bg-[#0a1929] border-sky-300 dark:border-sky-800 text-sky-800 dark:text-sky-200'
+              ? 'bg-emerald-50 dark:bg-[#102e26] border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+              : 'bg-sky-50 dark:bg-[#102d40] border-sky-300 dark:border-sky-800 text-sky-800 dark:text-sky-200'
           }`}
         >
           <span>{loginStatusMsg.texto}</span>
@@ -1598,7 +1739,7 @@ export function RecibosVerdesView({
           {/* Card 1: Recibos Verdes */}
           <div
             onClick={() => abrirDrilldown(nifDetalhe, mesDetalhe, 'rv')}
-            className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-3 shadow-2xs flex items-center justify-between cursor-pointer hover:border-[#0284c7] transition before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-emerald-500 before:z-20"
+            className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-3 shadow-2xs flex items-center justify-between cursor-pointer hover:border-[#0284c7] transition before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-emerald-500 before:z-20"
           >
             <div className="min-w-0">
               <span className="text-[10px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-300 block">
@@ -1611,7 +1752,7 @@ export function RecibosVerdesView({
                 <span className="text-[11px] font-mono text-slate-600 dark:text-slate-300">documentos</span>
               </div>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-[#091e1a] border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-[#102e26] border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0">
               <FileText className="w-4 h-4" />
             </div>
           </div>
@@ -1619,7 +1760,7 @@ export function RecibosVerdesView({
           {/* Card 2: Recibos de Renda */}
           <div
             onClick={() => abrirDrilldown(nifDetalhe, mesDetalhe, 'rendas')}
-            className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-3 shadow-2xs flex items-center justify-between cursor-pointer hover:border-[#0284c7] transition before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] before:z-20"
+            className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-3 shadow-2xs flex items-center justify-between cursor-pointer hover:border-[#0284c7] transition before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] before:z-20"
           >
             <div className="min-w-0">
               <span className="text-[10px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-300 block">
@@ -1632,13 +1773,13 @@ export function RecibosVerdesView({
                 <span className="text-[11px] font-mono text-slate-600 dark:text-slate-300">recibos</span>
               </div>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-sky-50 dark:bg-[#0a1929] border border-sky-200 dark:border-sky-800 flex items-center justify-center text-[#0284c7] dark:text-sky-400 shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-sky-50 dark:bg-[#102d40] border border-sky-200 dark:border-sky-800 flex items-center justify-center text-[#0284c7] dark:text-sky-400 shrink-0">
               <Home className="w-4 h-4" />
             </div>
           </div>
 
           {/* Card 3: PDFs Baixados */}
-          <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-3 shadow-2xs flex items-center justify-between before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-amber-500 before:z-20">
+          <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-3 shadow-2xs flex items-center justify-between before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-amber-500 before:z-20">
             <div className="min-w-0">
               <span className="text-[10px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-300 block">
                 PDFs Oficiais Descarregados
@@ -1654,14 +1795,14 @@ export function RecibosVerdesView({
               type="button"
               onClick={() => abrirNoExplorador(pastaPdfs)}
               title={`Abrir pasta de PDFs no Explorador do Windows: ${pastaPdfs}`}
-              className="w-9 h-9 rounded-lg bg-amber-50 dark:bg-[#231a09] border border-amber-200 dark:border-amber-800 flex items-center justify-center text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-[#31240c] cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-lg bg-amber-50 dark:bg-[#352811] border border-amber-200 dark:border-amber-800 flex items-center justify-center text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-[#3f3015] cursor-pointer shrink-0"
             >
               <FolderOpen className="w-4 h-4" />
             </button>
           </div>
 
           {/* Card 4: Volume Financeiro Base & Retenção IRS */}
-          <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-3 shadow-2xs flex items-center justify-between before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-purple-500 before:z-20">
+          <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-3 shadow-2xs flex items-center justify-between before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-purple-500 before:z-20">
             <div className="min-w-0">
               <span className="text-[10px] font-mono uppercase tracking-wider text-slate-600 dark:text-slate-300 block">
                 Base Tributável ({ano})
@@ -1675,7 +1816,7 @@ export function RecibosVerdesView({
                 </span>
               </div>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-purple-50 dark:bg-[#1a1128] border border-purple-200 dark:border-purple-800 flex items-center justify-center text-purple-700 dark:text-purple-300 shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-purple-50 dark:bg-[#1f2436] border border-purple-200 dark:border-purple-800 flex items-center justify-center text-purple-700 dark:text-purple-300 shrink-0">
               <FileCheck2 className="w-4 h-4" />
             </div>
           </div>
@@ -1687,21 +1828,21 @@ export function RecibosVerdesView({
         <div className="flex flex-col lg:flex-row gap-3 flex-1 min-h-0">
           {/* Área Principal: Barra Operacional Minimalista (4 Zonas) + Matriz Anual 12 Meses */}
           <div className="flex-1 flex flex-col gap-2.5 min-w-0 min-h-0">
-            <div className="bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+            <div className="bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2.5 shrink-0">
               {/* Zona 1: Destino dos Dados */}
               <div
                 data-evo-guide-target="zona-1"
                 onClick={() => assistenteAberto && setPassoAssistente(1)}
                 className={`flex items-center space-x-2 px-2.5 py-1.5 rounded border text-xs font-mono transition ${
                   assistenteAberto && passoAssistente === 1
-                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                    : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                    : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
                 }`}
               >
                 {assistenteAberto && (
                   <span
                     className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
-                      passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                      passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     ① Destino
@@ -1746,20 +1887,20 @@ export function RecibosVerdesView({
                 onClick={() => assistenteAberto && setPassoAssistente(2)}
                 className={`flex flex-wrap items-center gap-2 px-2 py-1 rounded border transition ${
                   assistenteAberto && passoAssistente === 2
-                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                    : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                    : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
                 }`}
               >
                 {assistenteAberto && (
                   <span
                     className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                      passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                      passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     ② Empresas
                   </span>
                 )}
-                <div className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] p-0.5 rounded border border-slate-200 dark:border-[#1e344f]">
+                <div className="flex items-center space-x-1 bg-white dark:bg-[#222733] p-0.5 rounded border border-slate-200 dark:border-[#313b4c]">
                   <button
                     type="button"
                     data-evo-guide-target="op-compras"
@@ -1767,7 +1908,7 @@ export function RecibosVerdesView({
                     className={`py-1 px-2.5 text-xs font-mono rounded font-semibold transition-all cursor-pointer flex items-center space-x-1.5 ${
                       tipoFluxo === 'compras'
                         ? 'bg-[#0284c7] text-white shadow-2xs'
-                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1a2c40]'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                     }`}
                     title="Recibos de Compras (Adquirente)"
                   >
@@ -1781,7 +1922,7 @@ export function RecibosVerdesView({
                     className={`py-1 px-2.5 text-xs font-mono rounded font-semibold transition-all cursor-pointer flex items-center space-x-1.5 ${
                       tipoFluxo === 'vendas'
                         ? 'bg-emerald-600 text-white shadow-2xs'
-                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1a2c40]'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                     }`}
                     title="Recibos de Vendas (Prestador / Senhorio)"
                   >
@@ -1814,7 +1955,7 @@ export function RecibosVerdesView({
                     title="Pesquisar e selecionar empresa na Matriz"
                   />
 
-                  <span className="text-[11px] font-mono text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1e344f] shrink-0 tabular-nums">
+                  <span className="text-[11px] font-mono text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] shrink-0 tabular-nums">
                     {selecionadas.size}/{entidadesCombobox.length}
                   </span>
                 </div>
@@ -1826,25 +1967,25 @@ export function RecibosVerdesView({
                 onClick={() => assistenteAberto && setPassoAssistente(3)}
                 className={`flex flex-wrap items-center gap-1.5 px-2 py-1 rounded border transition ${
                   assistenteAberto && passoAssistente === 3
-                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                    : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                    : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
                 }`}
               >
                 {assistenteAberto && (
                   <span
                     className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                      passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                      passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     ③ Período
                   </span>
                 )}
-                <div data-evo-guide-target="ano-selector" className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] border border-[#0284c7] dark:border-sky-600 rounded px-1.5 py-0.5">
+                <div data-evo-guide-target="ano-selector" className="flex items-center space-x-1 bg-white dark:bg-[#222733] border border-[#0284c7] dark:border-sky-600 rounded px-1.5 py-0.5">
                   <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400 shrink-0" />
                   <button
                     type="button"
                     onClick={() => onAnoChange(ano - 1)}
-                    className="p-0.5 hover:bg-sky-100 dark:hover:bg-[#14304d] rounded text-foreground cursor-pointer"
+                    className="p-0.5 hover:bg-sky-100 dark:hover:bg-[#153a52] rounded text-foreground cursor-pointer"
                     title="Exercício Anterior"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
@@ -1859,7 +2000,7 @@ export function RecibosVerdesView({
                     className={`p-0.5 rounded ${
                       ano >= anoAtual
                         ? 'opacity-20 cursor-not-allowed text-muted-foreground'
-                        : 'hover:bg-sky-100 dark:hover:bg-[#14304d] text-foreground cursor-pointer'
+                        : 'hover:bg-sky-100 dark:hover:bg-[#153a52] text-foreground cursor-pointer'
                     }`}
                     title="Exercício Seguinte"
                   >
@@ -1874,14 +2015,14 @@ export function RecibosVerdesView({
                 onClick={() => assistenteAberto && setPassoAssistente(4)}
                 className={`relative flex items-center space-x-2 px-2 py-1 rounded border transition ${
                   assistenteAberto && passoAssistente === 4
-                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                    : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                    : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
                 }`}
               >
                 {assistenteAberto && (
                   <span
                     className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                      passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                      passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     ④ Iniciar
@@ -1896,7 +2037,7 @@ export function RecibosVerdesView({
                       e.stopPropagation();
                       setOpcoesPopoverAberto(v => !v);
                     }}
-                    className="px-2 py-1.5 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#1a2d42] border border-slate-300 dark:border-[#253a52] text-[11px] font-mono font-semibold text-foreground flex items-center space-x-1 cursor-pointer"
+                    className="px-2 py-1.5 rounded bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[11px] font-mono font-semibold text-foreground flex items-center space-x-1 cursor-pointer"
                     title="Opções de extração, tipos de recibo e pastas locais"
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
@@ -1907,9 +2048,9 @@ export function RecibosVerdesView({
                   {opcoesPopoverAberto && (
                     <div
                       onClick={e => e.stopPropagation()}
-                      className="absolute right-0 top-full mt-2 w-80 sm:w-96 rounded-md bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] shadow-xl p-3 space-y-2.5 z-40 text-xs font-mono"
+                      className="absolute right-0 top-full mt-2 w-80 sm:w-96 rounded-md bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] shadow-xl p-3 space-y-2.5 z-40 text-xs font-mono"
                     >
-                      <div className="flex items-center justify-between border-b border-[#d7e0ea] dark:border-[#222f3e] pb-1.5">
+                      <div className="flex items-center justify-between border-b border-[#d7e0ea] dark:border-[#313b4c] pb-1.5">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-foreground">
                           Opções de Extração (SIRE & Rendas)
                         </span>
@@ -1943,7 +2084,7 @@ export function RecibosVerdesView({
                           <span>Recibos de Renda (RECIBO-RENDA)</span>
                         </label>
 
-                        <label className="flex items-center space-x-2 cursor-pointer px-2 py-1 rounded bg-amber-50 dark:bg-[#231a09] border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-semibold">
+                        <label className="flex items-center space-x-2 cursor-pointer px-2 py-1 rounded bg-amber-50 dark:bg-[#352811] border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-semibold">
                           <input
                             type="checkbox"
                             checked={baixarPdfs}
@@ -1964,7 +2105,7 @@ export function RecibosVerdesView({
                         </label>
 
                         <label
-                          className="flex items-center space-x-2 cursor-pointer px-2 py-1 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 font-semibold"
+                          className="flex items-center space-x-2 cursor-pointer px-2 py-1 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 font-semibold"
                           title="Mantém os ficheiros XML BdsRV sincronizados para o evoGex Apps (Excel)"
                         >
                           <input
@@ -1978,7 +2119,7 @@ export function RecibosVerdesView({
                       </div>
 
                       {/* Destino dos PDFs Oficiais (configurado exclusivamente no Gestor de Entidades) */}
-                      <div className="pt-2 border-t border-[#d7e0ea] dark:border-[#222f3e] space-y-1.5">
+                      <div className="pt-2 border-t border-[#d7e0ea] dark:border-[#313b4c] space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300">
                             Destino PDFs (Gestor de Entidades):
@@ -1994,7 +2135,7 @@ export function RecibosVerdesView({
                             <ExternalLink className="w-2.5 h-2.5" />
                           </a>
                         </div>
-                        <div className="flex items-center justify-between gap-1.5 bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded px-2 py-1">
+                        <div className="flex items-center justify-between gap-1.5 bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] rounded px-2 py-1">
                           <span
                             title={`SafeDrive local: ${pastaPdfs}`}
                             className="text-[11px] text-slate-800 dark:text-slate-200 break-all flex-1"
@@ -2005,7 +2146,7 @@ export function RecibosVerdesView({
                             type="button"
                             onClick={() => copiarEndereco(pastaPdfs)}
                             title="Copiar endereço da pasta de PDFs"
-                            className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#1d3148] text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
+                            className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#293140] text-slate-700 dark:text-slate-300 cursor-pointer shrink-0"
                           >
                             {copiadoCaminho === pastaPdfs ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                           </button>
@@ -2013,7 +2154,7 @@ export function RecibosVerdesView({
                             type="button"
                             onClick={() => abrirNoExplorador(pastaPdfs)}
                             title="Abrir pasta de PDFs no Explorador do Windows"
-                            className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#1d3148] text-[#0284c7] dark:text-sky-400 cursor-pointer shrink-0"
+                            className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#293140] text-[#0284c7] dark:text-sky-400 cursor-pointer shrink-0"
                           >
                             <FolderOpen className="w-3.5 h-3.5" />
                           </button>
@@ -2024,7 +2165,7 @@ export function RecibosVerdesView({
                             {destinoGestor.copias_externas.map((c) => (
                               <div
                                 key={c.slot}
-                                className="flex items-center justify-between gap-1.5 bg-sky-50 dark:bg-[#0a1929] border border-sky-200 dark:border-sky-800 rounded px-2 py-1 text-[10.5px]"
+                                className="flex items-center justify-between gap-1.5 bg-sky-50 dark:bg-[#102d40] border border-sky-200 dark:border-sky-800 rounded px-2 py-1 text-[10.5px]"
                               >
                                 <span className="font-bold text-[#0284c7] dark:text-sky-300 shrink-0">Cópia {c.slot}:</span>
                                 <span className="break-all text-slate-800 dark:text-slate-200 flex-1" title={c.pasta_destino}>{c.pasta_destino}</span>
@@ -2039,7 +2180,7 @@ export function RecibosVerdesView({
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between gap-2 bg-emerald-50 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-700 rounded px-2 py-1 text-[10.5px]">
+                        <div className="flex items-center justify-between gap-2 bg-emerald-50 dark:bg-[#102e26] border border-emerald-300 dark:border-emerald-700 rounded px-2 py-1 text-[10.5px]">
                           <span className="text-emerald-900 dark:text-emerald-200 font-semibold">
                             Validade SafeDrive: <span className="font-mono">{retencaoRv.label}</span>
                           </span>
@@ -2055,7 +2196,7 @@ export function RecibosVerdesView({
                         </div>
 
                         {pastaBdsrv && (
-                          <div className="flex items-center justify-between gap-1.5 bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded px-2 py-1 text-[10.5px]">
+                          <div className="flex items-center justify-between gap-1.5 bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] rounded px-2 py-1 text-[10.5px]">
                             <span className="font-bold text-slate-700 dark:text-slate-300 shrink-0">XML BdsRV:</span>
                             <span className="break-all text-slate-700 dark:text-slate-200 flex-1" title={pastaBdsrv}>{pastaBdsrv}</span>
                             <button
@@ -2107,7 +2248,7 @@ export function RecibosVerdesView({
             </div>
 
             {(extraindoLote || resumoLote.total > 0) && (
-              <div className="bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-3 shrink-0">
                 <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
                   <div className="flex items-center space-x-1.5 font-bold text-foreground">
                     {extraindoLote ? (
@@ -2117,17 +2258,17 @@ export function RecibosVerdesView({
                     )}
                     <span>{extraindoLote ? 'Extração em curso (máx. 4 simultâneas)' : 'Lote concluído'}</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800 text-[#0284c7] dark:text-sky-300 font-semibold tabular-nums">
+                  <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 text-[#0284c7] dark:text-sky-300 font-semibold tabular-nums">
                     A importar: {resumoLote.ativos}/{MAX_CONCURRENT_RV}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-slate-700 dark:text-slate-200 font-semibold tabular-nums">
+                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-200 font-semibold tabular-nums">
                     Na fila: {resumoLote.naFila}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-semibold tabular-nums">
+                  <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-semibold tabular-nums">
                     Concluídas: {resumoLote.concluidas}/{resumoLote.total}
                   </span>
                   {resumoLote.erros > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-[#240e14] border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-semibold tabular-nums">
+                    <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-[#3b191f] border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-semibold tabular-nums">
                       Erros: {resumoLote.erros}
                     </span>
                   )}
@@ -2146,7 +2287,7 @@ export function RecibosVerdesView({
                     <button
                       type="button"
                       onClick={limparEstadosLote}
-                      className="px-2 py-1 rounded bg-slate-100 dark:bg-[#132233] hover:bg-slate-200 dark:hover:bg-[#1c314a] border border-slate-300 dark:border-[#222f3e] text-[10.5px] font-mono font-semibold text-foreground cursor-pointer shrink-0"
+                      className="px-2 py-1 rounded bg-slate-100 dark:bg-[#293140] hover:bg-slate-200 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[10.5px] font-mono font-semibold text-foreground cursor-pointer shrink-0"
                     >
                       Limpar estados
                     </button>
@@ -2155,16 +2296,130 @@ export function RecibosVerdesView({
               </div>
             )}
 
+          {/* Barra de Multi-Filtros Combináveis, Estado Ativo/Inativo e Ações de Lote */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#222733] shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex items-center rounded border border-[#c2cfde] dark:border-[#313b4c] bg-[#eef2f6] dark:bg-[#15181f] p-0.5 text-[10.5px] font-mono">
+                {(
+                  [
+                    { id: 'ativas', label: `Ativas (${contagensEstadoAtivo.ativas})` },
+                    { id: 'inativas', label: `Inativas (${contagensEstadoAtivo.inativas})` },
+                    { id: 'todas', label: `Todas (${contagensEstadoAtivo.todas})` },
+                  ] as const
+                ).map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setFiltroAtivo(opt.id)}
+                    className={`px-2 py-0.5 rounded font-semibold transition cursor-pointer ${
+                      filtroAtivo === opt.id
+                        ? 'bg-[#0284c7] text-white shadow-2xs'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#293140]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <span className="h-4 w-px bg-[#c2cfde] dark:bg-[#313b4c]" />
+
+              {(
+                [
+                  { id: 'com_dados', label: 'Com Docs' },
+                  { id: 'sem_dados', label: 'Sem Docs' },
+                  { id: 'incompletos', label: 'Incompletos' },
+                  { id: 'com_erro', label: 'Com Erro' },
+                  { id: 'sem_credenciais', label: 'Sem Credenciais' },
+                  { id: 'com_2fa', label: 'SMS 2FA' },
+                  { id: 'selecionadas', label: 'Selecionadas' },
+                ] as const
+              ).map(pill => {
+                const active = filtrosRapidos.has(pill.id);
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => toggleFiltroRapido(pill.id)}
+                    title="Filtro combinável — clique para ativar ou combinar com outros"
+                    className={`px-2 py-0.5 rounded border text-[10.5px] font-mono font-semibold transition cursor-pointer ${
+                      active
+                        ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7] dark:border-sky-500 text-[#0369a1] dark:text-sky-200'
+                        : 'bg-white dark:bg-[#1b2029] border-[#c2cfde] dark:border-[#313b4c] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+
+              {(filtroAtivo !== 'ativas' || filtrosRapidos.size > 0 || Boolean(nifMatrizFiltro) || Boolean(pesquisaMatriz.trim())) && (
+                <button
+                  type="button"
+                  onClick={limparTodosFiltrosMatriz}
+                  className="px-2 py-0.5 rounded border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-[#3b191f] text-rose-800 dark:text-rose-200 text-[10.5px] font-mono font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                  <span>Limpar filtros</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {undoToast && (
+                <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded border border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-[#102e26] text-emerald-900 dark:text-emerald-200 text-[10.5px] font-mono font-semibold">
+                  <span>{undoToast.mensagem}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void alterarEstadoAtivoEntidadesRv(undoToast.items, undoToast.ativoAnterior, true)
+                    }
+                    className="px-1.5 py-0.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
+                  >
+                    Desfazer
+                  </button>
+                </div>
+              )}
+
+              {!isReadOnlyUser && entidadesRvSelecionadasAtivas.length > 0 && (
+                <button
+                  type="button"
+                  disabled={alterandoEstadoAtivo}
+                  onClick={() => void alterarEstadoAtivoEntidadesRv(entidadesRvSelecionadasAtivas, false)}
+                  className="px-2.5 py-0.5 rounded border border-slate-300 dark:border-[#313b4c] bg-slate-100 dark:bg-[#1b2029] hover:bg-rose-50 dark:hover:bg-[#3b191f] hover:border-rose-400 text-slate-800 dark:text-slate-200 hover:text-rose-800 dark:hover:text-rose-200 text-[10.5px] font-mono font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <PowerOff className="w-3 h-3" />
+                  <span>Desativar ({entidadesRvSelecionadasAtivas.length})</span>
+                </button>
+              )}
+
+              {!isReadOnlyUser && entidadesRvSelecionadasInativas.length > 0 && (
+                <button
+                  type="button"
+                  disabled={alterandoEstadoAtivo}
+                  onClick={() => void alterarEstadoAtivoEntidadesRv(entidadesRvSelecionadasInativas, true)}
+                  className="px-2.5 py-0.5 rounded border border-emerald-500 dark:border-emerald-700 bg-emerald-50 dark:bg-[#102e26] hover:bg-emerald-100 dark:hover:bg-[#153d32] text-emerald-900 dark:text-emerald-200 text-[10.5px] font-mono font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Power className="w-3 h-3" />
+                  <span>Ativar ({entidadesRvSelecionadasInativas.length})</span>
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Grelha Matriz 12 Meses */}
-          <div className="flex-1 min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col">
+          <div className="flex-1 min-h-0 bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] shadow-2xs overflow-hidden flex flex-col">
             <div ref={tableScrollRef} className="flex-1 min-h-0 overflow-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead className="sticky top-0 bg-slate-100 dark:bg-[#132233] border-b border-[#d7e0ea] dark:border-[#222f3e] z-20">
+                <thead className="sticky top-0 bg-slate-100 dark:bg-[#1c212c] border-b border-[#d7e0ea] dark:border-[#313b4c] z-20">
                   <tr className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                     <th className="py-2 px-2.5 w-8 text-center">
                       <input
                         type="checkbox"
-                        checked={linhasMatriz.length > 0 && selecionadas.size === linhasMatriz.length}
+                        checked={
+                          (filtroAtivo === 'inativas' ? linhasMatriz : linhasMatriz.filter(e => e.ativo !== false)).length > 0 &&
+                          (filtroAtivo === 'inativas' ? linhasMatriz : linhasMatriz.filter(e => e.ativo !== false)).every(e => selecionadas.has(e.nif))
+                        }
                         onChange={toggleSelecionarTodas}
                         className="rounded border-slate-400 cursor-pointer"
                       />
@@ -2223,7 +2478,7 @@ export function RecibosVerdesView({
                     <th className="py-2 px-2.5 text-center whitespace-nowrap">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#d7e0ea] dark:divide-[#1e2c3d] font-mono">
+                <tbody className="divide-y divide-[#d7e0ea] dark:divide-[#313b4c] font-mono">
                   {linhasMatriz.map(ent => {
                     const dados = matrizEmpresas[ent.nif];
                     const job = jobsPorNif[ent.nif];
@@ -2231,23 +2486,33 @@ export function RecibosVerdesView({
                     const emProgresso = job?.status === 'em_progresso';
                     const senhaInvalida = Boolean(senhasInvalidas[ent.nif]);
                     const isSelected = selecionadas.has(ent.nif);
+                    const isInativa = ent.ativo === false;
 
                     return (
                       <tr
                         key={ent.nif}
-                        className={`transition-colors ${
+                        onClick={e => bulkSelectionRv.handleItemClick(ent.nif, e)}
+                        onMouseEnter={() => bulkSelectionRv.handleDragEnter(ent.nif)}
+                        className={`transition-colors cursor-pointer ${
                           emProgresso
-                            ? 'bg-sky-50 dark:bg-[#0d243b]'
+                            ? 'bg-sky-50 dark:bg-[#102d40]'
                             : isSelected
-                              ? 'bg-sky-50 dark:bg-[#112438]'
-                              : 'hover:bg-slate-50 dark:hover:bg-[#111d2b]'
+                              ? 'bg-sky-50 dark:bg-[#19283a]'
+                              : isInativa
+                                ? 'bg-slate-50 dark:bg-[#1b1f28] opacity-80 hover:bg-slate-100 dark:hover:bg-[#293140]'
+                                : 'hover:bg-slate-50 dark:hover:bg-[#293140]'
                         }`}
                       >
-                        <td className="py-1.5 px-2.5 text-center">
+                        <td
+                          className="py-1.5 px-2.5 text-center"
+                          onMouseDown={e => bulkSelectionRv.handleDragStart(ent.nif, e)}
+                          onClick={e => e.stopPropagation()}
+                        >
                           <input
                             type="checkbox"
                             checked={isSelected}
-                            onChange={() => toggleSelecionarNif(ent.nif)}
+                            onChange={() => {}}
+                            onClick={e => bulkSelectionRv.handleItemClick(ent.nif, e)}
                             className="rounded border-slate-400 cursor-pointer"
                           />
                         </td>
@@ -2262,14 +2527,24 @@ export function RecibosVerdesView({
                           </div>
                         </td>
                         <td className="py-1.5 px-2 min-w-[230px] max-w-[320px] align-top whitespace-normal">
-                          <div className="font-sans font-medium text-foreground break-words leading-snug" title={ofuscarNome(resolverNomeEntidade(ent.nif, ent.nomecli), ent.nif)}>
-                            {ofuscarNome(resolverNomeEntidade(ent.nif, ent.nomecli), ent.nif)}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`font-sans font-medium text-foreground break-words leading-snug ${isInativa ? 'line-through text-slate-500 dark:text-slate-400' : ''}`}
+                              title={ofuscarNome(resolverNomeEntidade(ent.nif, ent.nomecli), ent.nif)}
+                            >
+                              {ofuscarNome(resolverNomeEntidade(ent.nif, ent.nomecli), ent.nif)}
+                            </span>
+                            {isInativa && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-200 dark:bg-[#1b2029] text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-[#313b4c] text-[9px] font-mono font-bold">
+                                Inativa
+                              </span>
+                            )}
                           </div>
                           {entidades2fa[ent.nif]?.estado === 'bloqueado_2fa' && (
                             <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] font-mono">
                               <span
                                 title={entidades2fa[ent.nif]?.detalhe || 'AT pediu código 2FA. Entidade protegida contra envio de SMS ao cliente.'}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-[#231a08] text-amber-900 dark:text-amber-300 border border-amber-400 dark:border-amber-700 font-bold"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-[#352811] text-amber-900 dark:text-amber-300 border border-amber-400 dark:border-amber-700 font-bold"
                               >
                                 <Lock className="w-2.5 h-2.5 shrink-0" />
                                 <span>2FA Bloqueado</span>
@@ -2277,14 +2552,14 @@ export function RecibosVerdesView({
                               <button
                                 type="button"
                                 onClick={() => handleAcao2fa(ent.nif, 'autorizar_sms')}
-                                className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 font-semibold cursor-pointer"
+                                className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 font-semibold cursor-pointer"
                               >
                                 Autorizar SMS
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleAcao2fa(ent.nif, 'limpar')}
-                                className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#222f3e] text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
+                                className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
                               >
                                 Reavaliar
                               </button>
@@ -2292,14 +2567,14 @@ export function RecibosVerdesView({
                           )}
                           {entidades2fa[ent.nif]?.estado === 'sms_autorizado' && (
                             <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] font-mono">
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700 font-bold">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700 font-bold">
                                 <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
                                 <span>SMS 2FA Ativo</span>
                               </span>
                               <button
                                 type="button"
                                 onClick={() => handleAcao2fa(ent.nif, 'bloquear')}
-                                className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-[#231a08] border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-semibold cursor-pointer"
+                                className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-[#352811] border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-semibold cursor-pointer"
                               >
                                 Bloquear
                               </button>
@@ -2322,7 +2597,7 @@ export function RecibosVerdesView({
                                   type="button"
                                   onClick={() => abrirDrilldown(ent.nif, mNum, 'todos')}
                                   title={`Mês ${mNum}: ${rvMes} Recibo(s) Verde(s) + ${rrMes} Recibo(s) de Renda · Base: ${formatarMoeda(mInfo?.base || 0)} € · Clique para ver documentos`}
-                                  className="group/badge inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded text-[11px] font-bold tabular-nums cursor-pointer bg-emerald-50 dark:bg-[#09221c] text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-[#0f332a]"
+                                  className="group/badge inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded text-[11px] font-bold tabular-nums cursor-pointer bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-[#153d32]"
                                 >
                                   <span>{docsMes}</span>
                                   <ArrowUpRight className="w-2.5 h-2.5 opacity-60 group-hover/badge:opacity-100 shrink-0" />
@@ -2382,7 +2657,7 @@ export function RecibosVerdesView({
                                   <button
                                     type="button"
                                     onClick={() => handlePararJobIndividual(ent.nif, job.jobId)}
-                                    className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-[#240e14] hover:bg-rose-100 dark:hover:bg-[#35131c] text-rose-600 dark:text-rose-400 border border-rose-300 dark:border-rose-800 text-[9px] font-bold uppercase flex items-center space-x-0.5 cursor-pointer shrink-0"
+                                    className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-[#3b191f] hover:bg-rose-100 dark:hover:bg-[#471e26] text-rose-600 dark:text-rose-400 border border-rose-300 dark:border-rose-800 text-[9px] font-bold uppercase flex items-center space-x-0.5 cursor-pointer shrink-0"
                                     title="Parar extração desta empresa"
                                   >
                                     <Square className="w-2 h-2 fill-current" />
@@ -2399,14 +2674,14 @@ export function RecibosVerdesView({
                             </div>
                           ) : naFila ? (
                             <div className="flex items-center justify-end space-x-1.5">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[9.5px] font-mono border bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-800 font-semibold">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[9.5px] font-mono border bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-800 font-semibold">
                                 <Clock className="w-2.5 h-2.5 mr-1 shrink-0" />
                                 <span>Na fila</span>
                               </span>
                               <button
                                 type="button"
                                 onClick={() => handleRemoverDaFila(ent.nif)}
-                                className="p-0.5 rounded bg-slate-100 dark:bg-[#132233] hover:bg-rose-50 dark:hover:bg-[#240e14] text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-300 dark:border-[#222f3e] cursor-pointer shrink-0"
+                                className="p-0.5 rounded bg-slate-100 dark:bg-[#293140] hover:bg-rose-50 dark:hover:bg-[#3b191f] text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-300 dark:border-[#313b4c] cursor-pointer shrink-0"
                                 title="Remover esta empresa da fila"
                               >
                                 <X className="w-2.5 h-2.5" />
@@ -2415,7 +2690,7 @@ export function RecibosVerdesView({
                           ) : job?.status === 'concluido' ? (
                             <span
                               title={job.mensagem || 'Concluído'}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 dark:bg-[#091e1a] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 dark:bg-[#102e26] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700"
                             >
                               <CheckCircle2 className="w-3 h-3 shrink-0" />
                               <span>Sincronizado</span>
@@ -2423,7 +2698,7 @@ export function RecibosVerdesView({
                           ) : job?.status === 'erro' ? (
                             <span
                               title={job.erro || job.mensagem || 'Erro na extração'}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 dark:bg-[#240e14] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 cursor-help"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 dark:bg-[#3b191f] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 cursor-help"
                             >
                               <AlertTriangle className="w-3 h-3 shrink-0" />
                               <span>{job.badgeLabel || 'Erro'}</span>
@@ -2431,14 +2706,14 @@ export function RecibosVerdesView({
                           ) : job?.status === 'cancelado' ? (
                             <span
                               title={job.mensagem || 'Interrompido'}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-[#132233] text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-[#222f3e]"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-[#293140] text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-[#313b4c]"
                             >
                               <span>Interrompido</span>
                             </span>
                           ) : entidades2fa[ent.nif]?.estado === 'bloqueado_2fa' ? (
                             <span
                               title={entidades2fa[ent.nif]?.detalhe || '2FA Bloqueado'}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 dark:bg-[#231a08] text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 dark:bg-[#352811] text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
                             >
                               <Lock className="w-2.5 h-2.5 shrink-0" />
                               <span>2FA Bloqueado</span>
@@ -2446,18 +2721,18 @@ export function RecibosVerdesView({
                           ) : senhaInvalida ? (
                             <span
                               title={`Senha recusada pela AT (${senhasInvalidas[ent.nif]})`}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 dark:bg-[#240e14] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 dark:bg-[#3b191f] text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800"
                             >
                               <KeyRound className="w-2.5 h-2.5 shrink-0" />
                               <span>Senha Inválida</span>
                             </span>
                           ) : ultimasExecucoesRv[ent.nif]?.ultima_execucao || dados?.ultima_execucao || (dados?.total_docs_ano || 0) > 0 ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-50 dark:bg-[#091e1a] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-50 dark:bg-[#102e26] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
                               <CheckCircle2 className="w-3 h-3 shrink-0" />
                               <span>Sincronizado</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono bg-slate-100 dark:bg-[#132233] text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-[#222f3e]">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono bg-slate-100 dark:bg-[#293140] text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-[#313b4c]">
                               Pendente
                             </span>
                           )}
@@ -2485,14 +2760,16 @@ export function RecibosVerdesView({
                             </td>
                           );
                         })()}
-                        <td className="py-1.5 px-2 text-center whitespace-nowrap">
-                          <div className="inline-grid grid-cols-4 gap-1 items-center justify-items-center w-[108px]">
+                        <td className="py-1.5 px-2 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                          <div className="inline-grid grid-cols-5 gap-1 items-center justify-items-center w-[134px]">
                             <button
                               type="button"
                               onClick={() => iniciarExtracaoEntidade(ent)}
-                              disabled={isReadOnlyUser || ent.pode_executar_download === false}
+                              disabled={isInativa || isReadOnlyUser || ent.pode_executar_download === false}
                               title={
-                                isReadOnlyUser
+                                isInativa
+                                  ? 'Entidade desativada — ative-a primeiro para extrair'
+                                  : isReadOnlyUser
                                   ? 'Modo Só Leitura — extrações bloqueadas'
                                   : ent.pode_executar_download === false
                                   ? 'Empresa fora da sua carteira de execução'
@@ -2507,7 +2784,7 @@ export function RecibosVerdesView({
                               onClick={() => abrirPortalBrowser(ent.nif, resolverNomeEntidade(ent.nif, ent.nomecli))}
                               disabled={loginEmCurso === ent.nif}
                               title="Abrir Portal das Finanças autenticado no navegador"
-                              className="w-6 h-6 inline-flex items-center justify-center rounded bg-slate-100 dark:bg-[#16273b] border border-slate-300 dark:border-[#2a405a] text-slate-700 dark:text-slate-200 hover:border-[#0284c7] disabled:opacity-50 cursor-pointer"
+                              className="w-6 h-6 inline-flex items-center justify-center rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-200 hover:border-[#0284c7] disabled:opacity-50 cursor-pointer"
                             >
                               {loginEmCurso === ent.nif ? (
                                 <Loader2 className="w-3 h-3 animate-spin text-[#0284c7]" />
@@ -2521,7 +2798,7 @@ export function RecibosVerdesView({
                                   type="button"
                                   onClick={() => abrirDrilldown(ent.nif, 0, 'todos')}
                                   title={`Ver documentos desta empresa (${ano})`}
-                                  className="w-6 h-6 inline-flex items-center justify-center rounded bg-slate-100 dark:bg-[#16273b] border border-slate-300 dark:border-[#2a405a] text-[#0284c7] dark:text-sky-400 cursor-pointer"
+                                  className="w-6 h-6 inline-flex items-center justify-center rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[#0284c7] dark:text-sky-400 cursor-pointer"
                                 >
                                   <FolderOpen className="w-3 h-3" />
                                 </button>
@@ -2529,7 +2806,7 @@ export function RecibosVerdesView({
                                   type="button"
                                   onClick={() => limparDadosEntidade(ent.nif)}
                                   title={`Limpar dados de Recibos Verdes e Rendas desta entidade (${ano})`}
-                                  className="w-6 h-6 inline-flex items-center justify-center rounded bg-rose-50 dark:bg-[#240e14] border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
+                                  className="w-6 h-6 inline-flex items-center justify-center rounded bg-rose-50 dark:bg-[#3b191f] border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
                                 >
                                   <Trash2 className="w-3 h-3" />
                                 </button>
@@ -2540,6 +2817,25 @@ export function RecibosVerdesView({
                                 <span className="w-6 h-6 inline-block" aria-hidden="true" />
                               </>
                             )}
+                            <button
+                              type="button"
+                              disabled={isReadOnlyUser || alterandoEstadoAtivo}
+                              onClick={() => void alterarEstadoAtivoEntidadesRv([ent], isInativa)}
+                              title={
+                                isReadOnlyUser
+                                  ? 'Modo Só Leitura'
+                                  : isInativa
+                                    ? `Reativar ${ent.nomecli || ent.nif}`
+                                    : `Desativar ${ent.nomecli || ent.nif} rapidamente`
+                              }
+                              className={`w-6 h-6 inline-flex items-center justify-center rounded border disabled:opacity-40 cursor-pointer transition-colors ${
+                                isInativa
+                                  ? 'bg-emerald-50 dark:bg-[#102e26] border-emerald-400 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
+                                  : 'bg-slate-100 dark:bg-[#293140] border-slate-300 dark:border-[#313b4c] text-slate-600 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-[#3b191f] hover:border-rose-400 hover:text-rose-700 dark:hover:text-rose-300'
+                              }`}
+                            >
+                              {isInativa ? <Power className="w-3 h-3" /> : <PowerOff className="w-3 h-3" />}
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -2601,7 +2897,7 @@ export function RecibosVerdesView({
                   />
                   <span>Recibos de Renda (RECIBO-RENDA)</span>
                 </label>
-                <label className="flex items-center space-x-2 cursor-pointer px-2 py-1 rounded bg-amber-50 dark:bg-[#231a09] border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-semibold">
+                <label className="flex items-center space-x-2 cursor-pointer px-2 py-1 rounded bg-amber-50 dark:bg-[#352811] border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-semibold">
                   <input
                     type="checkbox"
                     checked={baixarPdfs}
@@ -2619,7 +2915,7 @@ export function RecibosVerdesView({
                   />
                   <span>Reimportar Tudo (ignorar cache)</span>
                 </label>
-                <label className="flex items-center space-x-2 cursor-pointer px-2 py-1 rounded bg-emerald-50 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 font-semibold">
+                <label className="flex items-center space-x-2 cursor-pointer px-2 py-1 rounded bg-emerald-50 dark:bg-[#102e26] border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 font-semibold">
                   <input
                     type="checkbox"
                     checked={gerarXmlLegado}
@@ -2641,11 +2937,11 @@ export function RecibosVerdesView({
         /* VISTA DE CONSULTA DETALHADA DE DOCUMENTOS (RECIBOS VERDES & RENDAS) */
         <>
           {/* Barra de Filtros e Seletores Temporais de Documentos */}
-          <div className="bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-2.5 shadow-2xs flex flex-col gap-2 shrink-0">
+          <div className="bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-2.5 shadow-2xs flex flex-col gap-2 shrink-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 flex-1">
                 {/* Filtro de Categoria: Todos vs Recibos Verdes vs Rendas */}
-                <div className="flex items-center space-x-1 bg-slate-100 dark:bg-[#132233] p-1 rounded border border-slate-300 dark:border-[#253a52] text-xs font-mono">
+                <div className="flex items-center space-x-1 bg-slate-100 dark:bg-[#293140] p-1 rounded border border-slate-300 dark:border-[#313b4c] text-xs font-mono">
                   <button
                     type="button"
                     onClick={() => setCategoriaDetalhe('todos')}
@@ -2693,7 +2989,7 @@ export function RecibosVerdesView({
                 <select
                   value={situacaoDetalhe}
                   onChange={e => setSituacaoDetalhe(e.target.value)}
-                  className="text-xs font-mono bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded px-2 py-1.5 text-foreground cursor-pointer"
+                  className="text-xs font-mono bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] rounded px-2 py-1.5 text-foreground cursor-pointer"
                 >
                   <option value="">Todas as Situações</option>
                   <option value="emitido">Emitido</option>
@@ -2711,28 +3007,27 @@ export function RecibosVerdesView({
                   <span>Histórico multi-ano de Rendas</span>
                 </label>
 
-                {/* Pesquisa livre no detalhe */}
-                <div className="relative w-full sm:w-auto sm:min-w-[200px] flex-1 max-w-full sm:max-w-[280px]">
-                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
-                  <input
-                    type="text"
-                    placeholder="Pesquisar NIF, prestador, nº doc..."
-                    value={pesquisaDetalhe}
-                    onChange={e => setPesquisaDetalhe(e.target.value)}
-                    className="w-full text-xs font-mono bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded pl-8 pr-2 py-1 text-foreground"
-                  />
-                </div>
+                {/* Pesquisa livre destacada no detalhe */}
+                <TableSearchInput
+                  value={pesquisaDetalhe}
+                  onChange={setPesquisaDetalhe}
+                  placeholder="Pesquisar NIF, prestador, nº doc..."
+                  count={documentosFiltrados.length}
+                  total={resumoDetalhe.total_documentos}
+                  className="w-full sm:w-auto sm:min-w-[220px] flex-1 max-w-full sm:max-w-[300px]"
+                  title="Pesquisa destacada em recibos verdes e rendas"
+                />
               </div>
             </div>
 
             {/* Barra Temporal Padronizada (Ano Todo / Mês Atual / T1..T4 / Jan..Dez / Datas Início-Fim) */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-[#1e2c3d] text-[10.5px] font-mono">
-              <div className="flex items-center space-x-1 bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] dark:border-sky-700 rounded px-1.5 py-0.5 mr-1">
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-[#313b4c] text-[10.5px] font-mono">
+              <div className="flex items-center space-x-1 bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] dark:border-sky-700 rounded px-1.5 py-0.5 mr-1">
                 <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
                 <button
                   type="button"
                   onClick={() => onAnoChange(ano - 1)}
-                  className="p-0.5 hover:bg-sky-200 dark:hover:bg-[#14304d] rounded cursor-pointer"
+                  className="p-0.5 hover:bg-sky-200 dark:hover:bg-[#153a52] rounded cursor-pointer"
                   title="Exercício Anterior"
                 >
                   <ChevronLeft className="w-3 h-3" />
@@ -2742,7 +3037,7 @@ export function RecibosVerdesView({
                   type="button"
                   onClick={() => onAnoChange(ano < anoAtual ? ano + 1 : ano)}
                   disabled={ano >= anoAtual}
-                  className={`p-0.5 rounded ${ano >= anoAtual ? 'opacity-25 cursor-not-allowed' : 'hover:bg-sky-200 dark:hover:bg-[#14304d] cursor-pointer'}`}
+                  className={`p-0.5 rounded ${ano >= anoAtual ? 'opacity-25 cursor-not-allowed' : 'hover:bg-sky-200 dark:hover:bg-[#153a52] cursor-pointer'}`}
                   title="Exercício Seguinte"
                 >
                   <ChevronRight className="w-3 h-3" />
@@ -2755,7 +3050,7 @@ export function RecibosVerdesView({
                 className={`px-2 py-1 rounded border font-semibold cursor-pointer transition ${
                   filtroTemporalAtivo === 'ano_todo'
                     ? 'bg-[#0284c7] text-white border-[#0284c7]'
-                    : 'bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#253a52] hover:border-[#0284c7]'
+                    : 'bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#313b4c] hover:border-[#0284c7]'
                 }`}
               >
                 Ano Todo
@@ -2768,14 +3063,14 @@ export function RecibosVerdesView({
                   className={`px-2 py-1 rounded border font-semibold cursor-pointer transition ${
                     filtroTemporalAtivo === 'mes' && mesDetalhe === mesAtual
                       ? 'bg-emerald-600 text-white border-emerald-600'
-                      : 'bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#253a52] hover:border-[#0284c7]'
+                      : 'bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#313b4c] hover:border-[#0284c7]'
                   }`}
                 >
                   Mês Atual
                 </button>
               )}
 
-              <div className="flex items-center space-x-0.5 border-l border-slate-300 dark:border-[#253a52] pl-1.5">
+              <div className="flex items-center space-x-0.5 border-l border-slate-300 dark:border-[#313b4c] pl-1.5">
                 {[1, 2, 3, 4].map(t => (
                   <button
                     key={t}
@@ -2784,7 +3079,7 @@ export function RecibosVerdesView({
                     className={`px-1.5 py-1 rounded border font-bold cursor-pointer transition ${
                       filtroTemporalAtivo === 'trimestre' && trimestreDetalhe === t
                         ? 'bg-[#0284c7] text-white border-[#0284c7]'
-                        : 'bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#253a52] hover:border-[#0284c7]'
+                        : 'bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#313b4c] hover:border-[#0284c7]'
                     }`}
                     title={`${t}º Trimestre de ${ano}`}
                   >
@@ -2793,7 +3088,7 @@ export function RecibosVerdesView({
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center gap-0.5 border-l border-slate-300 dark:border-[#253a52] pl-1.5">
+              <div className="flex flex-wrap items-center gap-0.5 border-l border-slate-300 dark:border-[#313b4c] pl-1.5">
                 {MESES_NOMES.map((mNome, idx) => {
                   const mNum = idx + 1;
                   const ativo = filtroTemporalAtivo === 'mes' && mesDetalhe === mNum;
@@ -2805,7 +3100,7 @@ export function RecibosVerdesView({
                       className={`px-1.5 py-1 rounded border font-semibold cursor-pointer transition ${
                         ativo
                           ? 'bg-[#0284c7] text-white border-[#0284c7]'
-                          : 'bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#253a52] hover:border-[#0284c7]'
+                          : 'bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#313b4c] hover:border-[#0284c7]'
                       }`}
                     >
                       {mNome}
@@ -2814,7 +3109,7 @@ export function RecibosVerdesView({
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1 sm:ml-auto sm:border-l border-slate-300 dark:border-[#253a52] sm:pl-2">
+              <div className="flex flex-wrap items-center gap-1 sm:ml-auto sm:border-l border-slate-300 dark:border-[#313b4c] sm:pl-2">
                 <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 <input
                   type="date"
@@ -2825,7 +3120,7 @@ export function RecibosVerdesView({
                     setMesDetalhe(0);
                     setTrimestreDetalhe(null);
                   }}
-                  className="text-[11px] font-mono bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded px-1.5 py-0.5 text-foreground cursor-pointer"
+                  className="text-[11px] font-mono bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] rounded px-1.5 py-0.5 text-foreground cursor-pointer"
                   title="Data Inicial"
                 />
                 <span className="text-slate-400">—</span>
@@ -2838,7 +3133,7 @@ export function RecibosVerdesView({
                     setMesDetalhe(0);
                     setTrimestreDetalhe(null);
                   }}
-                  className="text-[11px] font-mono bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] rounded px-1.5 py-0.5 text-foreground cursor-pointer"
+                  className="text-[11px] font-mono bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] rounded px-1.5 py-0.5 text-foreground cursor-pointer"
                   title="Data Final"
                 />
               </div>
@@ -2846,17 +3141,17 @@ export function RecibosVerdesView({
           </div>
 
           {/* Tabela Detalhada de Recibos Verdes e Rendas */}
-          <div className="flex-1 min-h-0 bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] shadow-2xs overflow-hidden flex flex-col">
-            <div className="relative evo-card-signature flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-white dark:bg-[#0c1520] shrink-0 before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
+          <div className="flex-1 min-h-0 bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] shadow-2xs overflow-hidden flex flex-col">
+            <div className="relative evo-card-signature flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-white dark:bg-[#222733] shrink-0 before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
               <div className="flex items-center flex-wrap gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
                   Documentos Registados
                 </span>
-                <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132233] border border-slate-300 dark:border-[#253a52] text-[10.5px] font-mono font-bold text-foreground tabular-nums">
+                <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[10.5px] font-mono font-bold text-foreground tabular-nums">
                   {documentosFiltrados.length.toLocaleString('pt-PT')} linhas
                 </span>
                 {nifDetalhe ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] dark:border-sky-600 text-[11px] font-mono text-[#0284c7] dark:text-sky-300 font-bold">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] dark:border-sky-600 text-[11px] font-mono text-[#0284c7] dark:text-sky-300 font-bold">
                     <span>{ofuscarNif(nifDetalhe)}</span>
                     <span>·</span>
                     <span className="font-sans truncate max-w-[260px]">
@@ -2885,7 +3180,7 @@ export function RecibosVerdesView({
             </div>
             <div className="flex-1 overflow-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead className="sticky top-0 bg-slate-100 dark:bg-[#132233] border-b border-[#d7e0ea] dark:border-[#222f3e] z-20">
+                <thead className="sticky top-0 bg-slate-100 dark:bg-[#293140] border-b border-[#d7e0ea] dark:border-[#313b4c] z-20">
                   <tr className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                     <th onClick={() => handleSortDetalhe('dta_emissao')} className="py-2 px-3 cursor-pointer hover:text-[#0284c7] whitespace-nowrap">
                       Data {renderSortIconDetalhe('dta_emissao')}
@@ -2922,7 +3217,7 @@ export function RecibosVerdesView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#d7e0ea] dark:divide-[#1e2c3d] font-mono">
+                <tbody className="divide-y divide-[#d7e0ea] dark:divide-[#313b4c] font-mono">
                   {documentosFiltrados.map((doc, idx) => {
                     const isRenda = doc.tipo_doc === 'RECIBO-RENDA';
                     const isAnulado = (doc.situacao || '').toLowerCase().includes('anulado');
@@ -2941,8 +3236,8 @@ export function RecibosVerdesView({
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
                               isRenda
-                                ? 'bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-700'
-                                : 'bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                                ? 'bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-700'
+                                : 'bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
                             }`}
                           >
                             {doc.tipo_doc}
@@ -2970,8 +3265,8 @@ export function RecibosVerdesView({
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
                               isAnulado
-                                ? 'bg-rose-50 dark:bg-[#240e14] text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700'
-                                : 'bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                                ? 'bg-rose-50 dark:bg-[#3b191f] text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700'
+                                : 'bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
                             }`}
                           >
                             {doc.situacao || 'Emitido'}
@@ -2996,7 +3291,7 @@ export function RecibosVerdesView({
                                 type="button"
                                 onClick={() => abrirNoExplorador(doc.caminho_pdf)}
                                 title={`Abrir PDF no Explorador do Windows: ${doc.caminho_pdf}`}
-                                className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-[#231a09] border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-[10px] font-bold flex items-center space-x-1 cursor-pointer hover:bg-amber-100"
+                                className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-[#352811] border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-[10px] font-bold flex items-center space-x-1 cursor-pointer hover:bg-amber-100"
                               >
                                 <FolderOpen className="w-3 h-3" />
                                 <span>PDF</span>
@@ -3005,7 +3300,7 @@ export function RecibosVerdesView({
                                 type="button"
                                 onClick={() => copiarEndereco(doc.caminho_pdf)}
                                 title={`Copiar caminho do PDF: ${doc.caminho_pdf}`}
-                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#1d3148] text-slate-600 dark:text-slate-300 cursor-pointer"
+                                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#293140] text-slate-600 dark:text-slate-300 cursor-pointer"
                               >
                                 {copiadoCaminho === doc.caminho_pdf ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                               </button>

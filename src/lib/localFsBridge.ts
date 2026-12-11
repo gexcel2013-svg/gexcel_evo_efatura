@@ -10,6 +10,7 @@ import {
   readSharedCentroMeta,
   readSharedSandboxMeta,
   readSharedSsoCookie,
+  stampSharedDbRevision,
   writeSharedCentroMeta,
 } from './evoCrossAppBridge';
 
@@ -3065,4 +3066,122 @@ export async function hidratarTodosSqlitesNifsSobDemanda(nifs?: string[]): Promi
   });
   await Promise.all(workers);
   return hidratados;
+}
+
+export async function persistirEstadoAtivoEntidadesLocal(
+  items: Array<{ nif: string; pb_id?: string }>,
+  ativo: boolean
+): Promise<{ ok: boolean; atualizadas: number; gravadoGestorLocal: boolean; mensagem: string }> {
+  const limpos = Array.from(
+    new Map(
+      (items || [])
+        .map(it => ({
+          nif: String(it?.nif || '').replace(/\D/g, '').slice(0, 9),
+          pb_id: String(it?.pb_id || '').trim(),
+        }))
+        .filter(it => it.nif.length === 9)
+        .map(it => [it.nif, it])
+    ).values()
+  );
+
+  if (!limpos.length) {
+    return {
+      ok: false,
+      atualizadas: 0,
+      gravadoGestorLocal: false,
+      mensagem: 'Nenhuma entidade válida selecionada.',
+    };
+  }
+
+  const res = await fetch('http://127.0.0.1:8015/api/entidades/estado-ativo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      nifs: limpos.map(x => x.nif),
+      ativo,
+    }),
+  });
+
+  if (!res.ok) {
+    const errData = await res.json().catch(() => null);
+    return {
+      ok: false,
+      atualizadas: 0,
+      gravadoGestorLocal: false,
+      mensagem: errData?.detail || 'Não foi possível atualizar o estado da(s) entidade(s).',
+    };
+  }
+
+  const data = await res.json().catch(() => ({}));
+  let gravadoGestorLocal = Boolean(data?.gravado_gestor_db);
+
+  // Gravar também diretamente na base data.db do Conector Local (quando online fora de sandbox)
+  if (!readSharedSandboxMeta()) {
+    try {
+      const br = await obterEstadoConectorLocalEvogex(false);
+      if (br.online) {
+        let localOkCount = 0;
+        for (const item of limpos) {
+          try {
+            let recId = item.pb_id && item.pb_id !== item.nif ? item.pb_id : '';
+            if (!recId) {
+              const findRes = await fetch(
+                `${LOCAL_BRIDGE_BASE}/api/collections/entidades_base/records?page=1&perPage=1&filter=${encodeURIComponent(
+                  `nif='${item.nif}' || nif_cc='${item.nif}'`
+                )}`,
+                {
+                  method: 'GET',
+                  headers: { 'X-Evo-Local-Only': '1' },
+                  signal: AbortSignal.timeout(4000),
+                }
+              );
+              if (findRes.ok) {
+                const findJson = await findRes.json().catch(() => null);
+                if (Array.isArray(findJson?.items) && findJson.items[0]?.id) {
+                  recId = String(findJson.items[0].id);
+                }
+              }
+            }
+            if (!recId) continue;
+            const patchRes = await fetch(
+              `${LOCAL_BRIDGE_BASE}/api/collections/entidades_base/records/${encodeURIComponent(recId)}`,
+              {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-Evo-Local-Only': '1',
+                },
+                body: JSON.stringify({ ativo }),
+                signal: AbortSignal.timeout(4000),
+              }
+            );
+            if (patchRes.ok) {
+              localOkCount++;
+            }
+          } catch {
+            // fallback já ficou persistido em entidades_estado_efatura
+          }
+        }
+        if (localOkCount > 0) {
+          gravadoGestorLocal = true;
+        }
+      }
+    } catch {
+      // ignore local connector error
+    }
+  }
+
+  agendarSyncSqliteNifEmSegundoPlano(undefined, true);
+  stampSharedDbRevision();
+
+  const acao = ativo ? 'ativada(s)' : 'desativada(s)';
+  const atualizadas = Number(data?.atualizadas ?? limpos.length);
+  return {
+    ok: true,
+    atualizadas,
+    gravadoGestorLocal,
+    mensagem: gravadoGestorLocal
+      ? `${atualizadas} entidade(s) ${acao} e gravada(s) no Gestor.`
+      : `${atualizadas} entidade(s) ${acao} neste posto.`,
+  };
 }

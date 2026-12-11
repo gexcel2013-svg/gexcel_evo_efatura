@@ -4,39 +4,87 @@
 
 @layer base {
   /* ============================================================
-     EVO GRID DESIGN SYSTEM · MODO CLARO EXECUTIVO (#f0f4f8)
+     1. CLARO · ALTO CONTRASTE ANYDESK (Leitura nítida em acesso remoto)
      ============================================================ */
   :root {
-    --app-bg: #f0f4f8;                 /* Fundo ardósia suave anti-ofuscante */
+    --app-bg: #eef2f6;                 /* Fundo ardósia limpo */
     --app-fg: #0f172a;                 /* Texto escuro de alto contraste */
-    --card-bg: #ffffff;                /* Superfície dos cartões */
+    --card-bg: #ffffff;                /* Superfície 100% opaca dos cartões */
     --card-fg: #0f172a;
-    --border-color: #d7e0ea;           /* Borda sóbria mate de 1px */
-    --primary-color: #0284c7;          /* Azul safira executivo */
+    --border-color: #c2cfde;           /* Borda firme 1px */
+    --primary-color: #0369a1;          /* Azul safira alto contraste */
     --primary-fg: #ffffff;
-    --secondary-bg: #e2e8f0;
+    --secondary-bg: #e3ebf3;
     --secondary-fg: #0f172a;
-    --muted-bg: #e2e8f0;               /* Sub-painéis e toolbars secundárias */
-    --muted-fg: #64748b;
-    --destructive-color: #dc2626;
+    --muted-bg: #ebf0f6;               /* Sub-painéis e toolbars secundárias */
+    --muted-fg: #3b4a5e;               /* Rótulos firmes (> 8:1 em AnyDesk) */
+    --destructive-color: #b91c1c;
+
+    /* Tokens semânticos EVO v2 */
+    --evo-bg: #eef2f6;
+    --evo-sidebar: #f6f8fb;
+    --evo-bar: #ffffff;
+    --evo-surface: #ffffff;
+    --evo-surface-soft: #f4f7fb;
+    --evo-thead: #e5edf5;
+    --evo-row-alt: #f7f9fc;
+    --evo-row-hover: #e9f2fc;
+    --evo-border: #c2cfde;
+    --evo-border-strong: #98abc2;
+    --evo-text: #0f172a;
+    --evo-text-strong: #020617;
+    --evo-label: #1e293b;
+    --evo-muted: #3b4a5e;
+    --evo-seg-bg: #e3ebf3;
+    --evo-seg-active: #ffffff;
+
+    --evo-at: #0369a1;
+    --evo-at-bg: #e0f2fe;
+    --evo-at-border: #0284c7;
+    --evo-at-text: #0c4a6e;
+    --evo-btn-at: #0369a1;
   }
 
   /* ============================================================
-     EVO GRID DESIGN SYSTEM · MODO ESCURO CYBER NAVY (#07121c)
+     2. ESCURO · GRAFITE SUAVE (3 camadas confortáveis à vista)
      ============================================================ */
   .dark {
-    --app-bg: #07121c;                 /* Azul petróleo escuro profundo */
-    --app-fg: #f8fafc;
-    --card-bg: #0c1520;                /* Superfície dos cartões em profundidade */
-    --card-fg: #f8fafc;
-    --border-color: #222f3e;           /* Borda mate de 1px sóbria */
+    --app-bg: #15181f;                 /* Grafite escuro suave */
+    --app-fg: #edf1f7;
+    --card-bg: #222733;                /* Superfície elevada */
+    --card-fg: #edf1f7;
+    --border-color: #313b4c;           /* Borda mate sóbria */
     --primary-color: #38bdf8;          /* Sky 400 elétrico */
-    --primary-fg: #07121c;
-    --secondary-bg: #112338;
-    --secondary-fg: #f8fafc;
-    --muted-bg: #112338;
-    --muted-fg: #94a3b8;
+    --primary-fg: #15181f;
+    --secondary-bg: #1f242f;
+    --secondary-fg: #edf1f7;
+    --muted-bg: #1b2029;
+    --muted-fg: #9ca8bb;
     --destructive-color: #ef4444;
+
+    /* Tokens semânticos EVO v2 */
+    --evo-bg: #15181f;
+    --evo-sidebar: #1b1f28;
+    --evo-bar: #1f242f;
+    --evo-surface: #222733;
+    --evo-surface-soft: #1b2029;
+    --evo-thead: #1c212c;
+    --evo-row-alt: #1e232e;
+    --evo-row-hover: #293140;
+    --evo-border: #313b4c;
+    --evo-border-strong: #455269;
+    --evo-text: #edf1f7;
+    --evo-text-strong: #ffffff;
+    --evo-label: #cad3e0;
+    --evo-muted: #9ca8bb;
+    --evo-seg-bg: #171b23;
+    --evo-seg-active: #2c3342;
+
+    --evo-at: #38bdf8;
+    --evo-at-bg: #102d40;
+    --evo-at-border: #1d648f;
+    --evo-at-text: #bae6fd;
+    --evo-btn-at: #0284c7;
   }
 
   body {
@@ -48,52 +96,54 @@
 }
 
 @layer components {
-  /* Fundo em Grelha Excel Subtil (64px × 20px a 8% de opacidade com máscara zenital) */
+  /* Fundo em Grelha Excel Subtil (64px × 20px, suave e sem ruído visual) */
   .workspace-ledger {
-    background-image: 
-      linear-gradient(to right, rgba(15, 23, 42, 0.08) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(15, 23, 42, 0.08) 1px, transparent 1px);
+    background-image:
+      linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
     background-size: 64px 20px;
-    mask-image: radial-gradient(ellipse at 50% 15%, #000 35%, transparent 88%);
-    -webkit-mask-image: radial-gradient(ellipse at 50% 15%, #000 35%, transparent 88%);
+    mask-image: radial-gradient(ellipse at 50% 15%, #000 35%, transparent 90%);
+    -webkit-mask-image: radial-gradient(ellipse at 50% 15%, #000 35%, transparent 90%);
   }
 
   .dark .workspace-ledger {
-    background-image: 
-      linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
     background-size: 64px 20px;
-    mask-image: radial-gradient(ellipse at 50% 15%, #000 30%, transparent 85%);
-    -webkit-mask-image: radial-gradient(ellipse at 50% 15%, #000 30%, transparent 85%);
+    mask-image: radial-gradient(ellipse at 50% 15%, #000 30%, transparent 88%);
+    -webkit-mask-image: radial-gradient(ellipse at 50% 15%, #000 30%, transparent 88%);
   }
 
-  /* Títulos Executivos em Peso 300 / Light (Montserrat) */
+  /* Títulos Executivos limpos e legíveis em Peso 500 (inclusive em acesso remoto AnyDesk) */
   .page-title,
   h1,
   h2 {
     font-family: 'Montserrat', sans-serif;
-    font-weight: 300 !important;
+    font-weight: 500 !important;
     letter-spacing: -0.015em;
   }
 
   .page-kicker {
     font-family: 'Roboto Mono', monospace;
-    letter-spacing: 0.2em;
-    font-size: 9.5px;
+    letter-spacing: 0.16em;
+    font-size: 10px;
+    font-weight: 600;
     text-transform: uppercase;
   }
 
   .page-description {
     font-family: 'Roboto Mono', monospace;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.02em;
     font-size: 11.5px;
+    color: var(--evo-label);
   }
 
   /* Alinhamento Tabular de Folha de Cálculo (Roboto Mono) */
   th {
     font-family: 'Roboto Mono', monospace !important;
-    letter-spacing: 0.12em;
-    font-size: 10px;
+    letter-spacing: 0.08em;
+    font-size: 10.5px;
     font-weight: 600;
   }
 
@@ -102,7 +152,7 @@
     font-family: 'Roboto Mono', monospace !important;
   }
 
-  /* Assinatura Canónica Gexcel EVO dos Cartões (Barrinha lateral azul de 20px x 2px) */
+  /* Assinatura Canónica evoGex dos Cartões (Barrinha lateral azul de 20px x 2px) */
   .evo-card-signature {
     position: relative;
   }
@@ -121,22 +171,39 @@
   .dark .evo-card-signature::before {
     background-color: #38bdf8 !important;
   }
+
+  /* Reforço AnyDesk no modo claro: evita cinzentos desbotados em rótulos e células */
+  :root:not(.dark) .text-slate-400 {
+    color: #475569;
+  }
+  :root:not(.dark) .text-slate-500 {
+    color: #3b4a5e;
+  }
+  :root:not(.dark) .text-slate-600 {
+    color: #2c3a4d;
+  }
 }
 
-/* Scrollbar sutil e sóbria */
+/* Scrollbar adaptada às 2 paletas definitivas */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: transparent; 
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background-color: var(--border-color);
+  background-color: #98abc2;
   border-radius: 4px;
 }
+.dark ::-webkit-scrollbar-thumb {
+  background-color: #384459;
+}
 ::-webkit-scrollbar-thumb:hover {
-  background-color: var(--muted-fg);
+  background-color: #64748b;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background-color: #4e5e78;
 }
 
 /* ============================================================

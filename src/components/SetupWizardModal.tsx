@@ -102,7 +102,7 @@ export function SetupWizardModal() {
             <span className="text-[9.5px] font-mono uppercase tracking-[0.2em] text-[#0284c7] dark:text-sky-400 font-semibold block">
               EVOGEX.COM · SETUP INICIAL
             </span>
-            <h2 className="text-lg font-display font-light text-foreground tracking-tight">
+            <h2 className="text-lg font-display font-medium text-foreground tracking-tight">
               Configuração Inicial do Sistema
             </h2>
             <p className="text-[11px] font-mono text-muted-foreground mt-0.5">

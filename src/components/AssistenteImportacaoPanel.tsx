@@ -634,12 +634,12 @@ export function AssistenteImportacaoPanel({
       <aside
         ref={asideRef}
         aria-label="Assistente Passo a Passo"
-        className="w-full lg:w-[390px] xl:w-[420px] shrink-0 bg-[#eef2f6] dark:bg-[#111827] border-2 border-[#4f46e5] dark:border-[#6366f1] rounded-md shadow-xl flex flex-col min-h-[360px] lg:min-h-0 overflow-hidden select-none"
+        className="w-full lg:w-[390px] xl:w-[420px] shrink-0 bg-[#eef2f6] dark:bg-[#1b2029] border-2 border-[#4f46e5] dark:border-[#6366f1] rounded-md shadow-xl flex flex-col min-h-[360px] lg:min-h-0 overflow-hidden select-none"
       >
         {/* Cabeçalho Distinto do Assistente Guia (Grafite-Índigo Executivo 100% Opaco) */}
-        <div className="relative evo-card-signature px-3.5 py-2.5 border-b border-[#cbd5e1] dark:border-[#2a3a54] bg-[#e2e8f0] dark:bg-[#182235] flex items-center justify-between gap-2 shrink-0 before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#4f46e5] dark:before:bg-[#6366f1] before:z-20">
+        <div className="relative evo-card-signature px-3.5 py-2.5 border-b border-[#cbd5e1] dark:border-[#313b4c] bg-[#e2e8f0] dark:bg-[#293140] flex items-center justify-between gap-2 shrink-0 before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#4f46e5] dark:before:bg-[#6366f1] before:z-20">
           <div className="flex items-center space-x-2 min-w-0">
-            <div className="w-7 h-7 rounded-md bg-white dark:bg-[#1e293b] border border-[#4f46e5] dark:border-[#6366f1] flex items-center justify-center text-[#4338ca] dark:text-[#818cf8] shrink-0">
+            <div className="w-7 h-7 rounded-md bg-white dark:bg-[#293140] border border-[#4f46e5] dark:border-[#6366f1] flex items-center justify-center text-[#4338ca] dark:text-[#818cf8] shrink-0">
               <Sparkles className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -659,7 +659,7 @@ export function AssistenteImportacaoPanel({
               onClose();
             }}
             title="Fechar Assistente e usar interface normal"
-            className="h-7 px-2 rounded border border-[#94a3b8] dark:border-[#334155] bg-white dark:bg-[#111827] hover:bg-[#e0e7ff] dark:hover:bg-[#1e293b] text-slate-900 dark:text-slate-100 text-[11px] font-mono font-semibold flex items-center space-x-1 cursor-pointer shrink-0"
+            className="h-7 px-2 rounded border border-[#94a3b8] dark:border-[#313b4c] bg-white dark:bg-[#1b2029] hover:bg-[#e0e7ff] dark:hover:bg-[#293140] text-slate-900 dark:text-slate-100 text-[11px] font-mono font-semibold flex items-center space-x-1 cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
             <span>Fechar</span>
@@ -667,7 +667,7 @@ export function AssistenteImportacaoPanel({
         </div>
 
         {/* Barra de Progresso Compacta dos 4 Passos (Navegação Livre) */}
-        <div className="px-3 py-1.5 bg-[#e2e8f0] dark:bg-[#151e30] border-b border-[#cbd5e1] dark:border-[#2a3a54] grid grid-cols-4 gap-1.5 shrink-0">
+        <div className="px-3 py-1.5 bg-[#e2e8f0] dark:bg-[#1f2436] border-b border-[#cbd5e1] dark:border-[#313b4c] grid grid-cols-4 gap-1.5 shrink-0">
           {([1, 2, 3, 4] as const).map(num => {
             const ativo = num === passoAtivo;
             const confirmado = passosConfirmados.has(num);
@@ -680,7 +680,7 @@ export function AssistenteImportacaoPanel({
                 className={`py-1 px-1.5 rounded text-[10px] font-mono font-bold truncate border transition cursor-pointer ${
                   ativo
                     ? 'bg-[#4f46e5] dark:bg-[#4f46e5] text-white border-[#4338ca] dark:border-[#6366f1] shadow-2xs'
-                    : 'bg-white dark:bg-[#1e293b] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#334155] hover:bg-[#e0e7ff] dark:hover:bg-[#26334d]'
+                    : 'bg-white dark:bg-[#293140] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#313b4c] hover:bg-[#e0e7ff] dark:hover:bg-[#283047]'
                 }`}
               >
                 {confirmado && !ativo ? `✓ ${tituloCurto}` : tituloCurto}
@@ -690,12 +690,12 @@ export function AssistenteImportacaoPanel({
         </div>
 
         {/* Corpo Acordeão: Todos os Passos Acessíveis Livremente (1 Aberto, Restantes Compactados) */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#eef2f6] dark:bg-[#111827]">
+        <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#eef2f6] dark:bg-[#1b2029]">
           {/* ================= PASSO 1: LIGAÇÃO E DESTINO DOS DADOS ================= */}
           {passoAtivo === 1 ? (
             <div
               ref={step1Ref}
-              className="rounded-md border-2 border-[#4f46e5] dark:border-[#6366f1] bg-white dark:bg-[#162032] p-3 shadow-md"
+              className="rounded-md border-2 border-[#4f46e5] dark:border-[#6366f1] bg-white dark:bg-[#1f2436] p-3 shadow-md"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center space-x-2 min-w-0">
@@ -719,7 +719,7 @@ export function AssistenteImportacaoPanel({
 
               <div className="mt-2.5 space-y-2">
                 {/* Centro de Dados Ativo & Estado da Ligação */}
-                <div className="px-2.5 py-2 rounded bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#2a3a54] text-[11px] font-mono space-y-1.5">
+                <div className="px-2.5 py-2 rounded bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] text-[11px] font-mono space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-700 dark:text-slate-300 flex items-center space-x-1">
                       <Building2 className="w-3.5 h-3.5 text-[#4f46e5] dark:text-[#818cf8] shrink-0" />
@@ -729,7 +729,7 @@ export function AssistenteImportacaoPanel({
                       {resumoConfig.nome}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#e2e8f0] dark:border-[#1e293b]">
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#e2e8f0] dark:border-[#293140]">
                     <span className="text-slate-700 dark:text-slate-300">Estado da Ligação:</span>
                     {apiOnline ? (
                       <span className="inline-flex items-center space-x-1.5 font-bold text-emerald-700 dark:text-emerald-400">
@@ -746,7 +746,7 @@ export function AssistenteImportacaoPanel({
                 </div>
 
                 {/* 1. Pasta Dados evoGex (SQLite V4) */}
-                <div className="p-2.5 rounded bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#2a3a54] space-y-1.5">
+                <div className="p-2.5 rounded bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] space-y-1.5">
                   <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#3730a3] dark:text-[#a5b4fc]">
                     1. Pasta Dados evoGex (Bases SQLite V4):
                   </div>
@@ -758,7 +758,7 @@ export function AssistenteImportacaoPanel({
                         value={caminhoDraft}
                         onChange={e => setCaminhoDraft(e.target.value)}
                         placeholder="Ex: C:\Dados_evoGex\BdsefaturaV4"
-                        className="flex-1 text-[11px] font-mono bg-white dark:bg-[#111827] border border-[#4f46e5] rounded px-2 py-1 text-slate-900 dark:text-white focus:outline-none"
+                        className="flex-1 text-[11px] font-mono bg-white dark:bg-[#1b2029] border border-[#4f46e5] rounded px-2 py-1 text-slate-900 dark:text-white focus:outline-none"
                       />
                       <button
                         type="button"
@@ -772,7 +772,7 @@ export function AssistenteImportacaoPanel({
                         type="button"
                         onClick={() => setEditandoCaminho(false)}
                         title="Cancelar"
-                        className="p-1.5 rounded bg-slate-200 dark:bg-[#1e293b] text-slate-900 dark:text-slate-100 cursor-pointer shrink-0"
+                        className="p-1.5 rounded bg-slate-200 dark:bg-[#293140] text-slate-900 dark:text-slate-100 cursor-pointer shrink-0"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -790,7 +790,7 @@ export function AssistenteImportacaoPanel({
                           type="button"
                           onClick={copiarCaminho}
                           title="Copiar endereço completo (📋)"
-                          className="p-1 rounded bg-[#e2e8f0] dark:bg-[#1e293b] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] text-slate-800 dark:text-slate-100 border border-[#cbd5e1] dark:border-[#334155] cursor-pointer"
+                          className="p-1 rounded bg-[#e2e8f0] dark:bg-[#293140] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] text-slate-800 dark:text-slate-100 border border-[#cbd5e1] dark:border-[#313b4c] cursor-pointer"
                         >
                           {copiado ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                         </button>
@@ -798,7 +798,7 @@ export function AssistenteImportacaoPanel({
                           type="button"
                           onClick={abrirPastaWindows}
                           title="Abrir pasta no Explorador do Windows (📂)"
-                          className="p-1 rounded bg-[#e2e8f0] dark:bg-[#1e293b] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] text-[#4338ca] dark:text-[#818cf8] border border-[#cbd5e1] dark:border-[#334155] cursor-pointer"
+                          className="p-1 rounded bg-[#e2e8f0] dark:bg-[#293140] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] text-[#4338ca] dark:text-[#818cf8] border border-[#cbd5e1] dark:border-[#313b4c] cursor-pointer"
                         >
                           <FolderOpen className="w-3.5 h-3.5" />
                         </button>
@@ -811,7 +811,7 @@ export function AssistenteImportacaoPanel({
                       type="button"
                       onClick={escolherPastaNoWindows}
                       disabled={escolhendoPastaWin}
-                      className="px-2 py-1 rounded bg-[#e2e8f0] dark:bg-[#1e293b] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] border border-[#cbd5e1] dark:border-[#334155] text-[10.5px] font-mono font-semibold text-slate-900 dark:text-slate-100 flex items-center space-x-1 cursor-pointer"
+                      className="px-2 py-1 rounded bg-[#e2e8f0] dark:bg-[#293140] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] border border-[#cbd5e1] dark:border-[#313b4c] text-[10.5px] font-mono font-semibold text-slate-900 dark:text-slate-100 flex items-center space-x-1 cursor-pointer"
                     >
                       <FolderOpen className="w-3 h-3 text-[#4338ca] dark:text-[#818cf8]" />
                       <span>{escolhendoPastaWin ? 'A abrir Windows...' : 'Mudar Pasta'}</span>
@@ -823,7 +823,7 @@ export function AssistenteImportacaoPanel({
                           setCaminhoDraft(caminhoExibido);
                           setEditandoCaminho(true);
                         }}
-                        className="px-2 py-1 rounded bg-[#e2e8f0] dark:bg-[#1e293b] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] border border-[#cbd5e1] dark:border-[#334155] text-[10.5px] font-mono text-slate-800 dark:text-slate-200 flex items-center space-x-1 cursor-pointer"
+                        className="px-2 py-1 rounded bg-[#e2e8f0] dark:bg-[#293140] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] border border-[#cbd5e1] dark:border-[#313b4c] text-[10.5px] font-mono text-slate-800 dark:text-slate-200 flex items-center space-x-1 cursor-pointer"
                       >
                         <Edit3 className="w-3 h-3" />
                         <span>Editar Endereço</span>
@@ -833,7 +833,7 @@ export function AssistenteImportacaoPanel({
                 </div>
 
                 {/* 2. Pasta Dados Antigos Excel (GexcelApps / XML) */}
-                <div className="p-2.5 rounded bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#2a3a54] space-y-1.5">
+                <div className="p-2.5 rounded bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] space-y-1.5">
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#3730a3] dark:text-[#a5b4fc]">
                       2. Pasta Excel Antigo (GexcelApps / XML):
@@ -857,7 +857,7 @@ export function AssistenteImportacaoPanel({
                         type="button"
                         onClick={copiarCaminhoAntiga}
                         title="Copiar endereço completo (📋)"
-                        className="p-1 rounded bg-[#e2e8f0] dark:bg-[#1e293b] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] text-slate-800 dark:text-slate-100 border border-[#cbd5e1] dark:border-[#334155] cursor-pointer"
+                        className="p-1 rounded bg-[#e2e8f0] dark:bg-[#293140] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] text-slate-800 dark:text-slate-100 border border-[#cbd5e1] dark:border-[#313b4c] cursor-pointer"
                       >
                         {copiadoAntiga ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                       </button>
@@ -865,7 +865,7 @@ export function AssistenteImportacaoPanel({
                         type="button"
                         onClick={abrirPastaAntigaWindows}
                         title="Abrir pasta no Explorador do Windows (📂)"
-                        className="p-1 rounded bg-[#e2e8f0] dark:bg-[#1e293b] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] text-[#4338ca] dark:text-[#818cf8] border border-[#cbd5e1] dark:border-[#334155] cursor-pointer"
+                        className="p-1 rounded bg-[#e2e8f0] dark:bg-[#293140] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] text-[#4338ca] dark:text-[#818cf8] border border-[#cbd5e1] dark:border-[#313b4c] cursor-pointer"
                       >
                         <FolderOpen className="w-3.5 h-3.5" />
                       </button>
@@ -881,7 +881,7 @@ export function AssistenteImportacaoPanel({
                       type="button"
                       onClick={escolherPastaAntigaNoWindows}
                       disabled={escolhendoAntigaWin}
-                      className="px-2 py-1 rounded bg-[#e2e8f0] dark:bg-[#1e293b] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] border border-[#cbd5e1] dark:border-[#334155] text-[10.5px] font-mono font-semibold text-slate-900 dark:text-slate-100 flex items-center space-x-1 cursor-pointer"
+                      className="px-2 py-1 rounded bg-[#e2e8f0] dark:bg-[#293140] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] border border-[#cbd5e1] dark:border-[#313b4c] text-[10.5px] font-mono font-semibold text-slate-900 dark:text-slate-100 flex items-center space-x-1 cursor-pointer"
                     >
                       <FolderOpen className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                       <span>{escolhendoAntigaWin ? 'A abrir Windows...' : 'Mudar Pasta Antiga'}</span>
@@ -909,7 +909,7 @@ export function AssistenteImportacaoPanel({
             <button
               type="button"
               onClick={e => irParaPasso(1, e)}
-              className="w-full text-left rounded-md border border-[#cbd5e1] dark:border-[#2a3a54] bg-[#e2e8f0] dark:bg-[#162032] hover:border-[#4f46e5] dark:hover:border-[#6366f1] px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2"
+              className="w-full text-left rounded-md border border-[#cbd5e1] dark:border-[#313b4c] bg-[#e2e8f0] dark:bg-[#1f2436] hover:border-[#4f46e5] dark:hover:border-[#6366f1] px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2"
             >
               <div className="flex items-center space-x-2 min-w-0">
                 <span
@@ -923,7 +923,7 @@ export function AssistenteImportacaoPanel({
                   Destino · {apiOnline ? 'Ligado' : 'Cloud'} · {extrairPastaCurta(caminhoExibido)}
                 </span>
               </div>
-              <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#0d1422] border border-[#94a3b8] dark:border-[#334155] text-[9.5px] font-mono font-bold text-[#4338ca] dark:text-[#a5b4fc] shrink-0">
+              <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#15181f] border border-[#94a3b8] dark:border-[#313b4c] text-[9.5px] font-mono font-bold text-[#4338ca] dark:text-[#a5b4fc] shrink-0">
                 {passosConfirmados.has(1) ? 'Alterar' : 'Abrir'}
               </span>
             </button>
@@ -933,7 +933,7 @@ export function AssistenteImportacaoPanel({
           {passoAtivo === 2 ? (
             <div
               ref={step2Ref}
-              className="rounded-md border-2 border-[#4f46e5] dark:border-[#6366f1] bg-white dark:bg-[#162032] p-3 shadow-md"
+              className="rounded-md border-2 border-[#4f46e5] dark:border-[#6366f1] bg-white dark:bg-[#1f2436] p-3 shadow-md"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center space-x-2 min-w-0">
@@ -950,7 +950,7 @@ export function AssistenteImportacaoPanel({
                     {modoConsulta ? 'Quem Consultar (Operação & Empresas)' : 'Quem Importar (Operação & Empresas)'}
                   </span>
                 </div>
-                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#eef2ff] dark:bg-[#0d1422] border border-[#c7d2fe] dark:border-[#3730a3] text-[#3730a3] dark:text-[#a5b4fc] shrink-0 tabular-nums">
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#eef2ff] dark:bg-[#15181f] border border-[#c7d2fe] dark:border-[#3730a3] text-[#3730a3] dark:text-[#a5b4fc] shrink-0 tabular-nums">
                   {selecionadasIds.size}/{empresas.length}
                 </span>
               </div>
@@ -968,7 +968,7 @@ export function AssistenteImportacaoPanel({
                       className={`py-1.5 px-2 rounded text-[11px] font-mono font-semibold border flex items-center justify-center space-x-1 cursor-pointer transition ${
                         tipoOperacao === 'ambos'
                           ? 'bg-[#4f46e5] text-white border-[#4f46e5]'
-                          : 'bg-[#f8fafc] dark:bg-[#0d1422] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#334155]'
+                          : 'bg-[#f8fafc] dark:bg-[#15181f] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#313b4c]'
                       }`}
                     >
                       <Layers className="w-3 h-3" />
@@ -984,7 +984,7 @@ export function AssistenteImportacaoPanel({
                     className={`py-1.5 px-2 rounded text-[11px] font-mono font-semibold border flex items-center justify-center space-x-1 cursor-pointer transition ${
                       tipoOperacao === 'compras'
                         ? 'bg-[#0284c7] text-white border-[#0284c7]'
-                        : 'bg-[#f8fafc] dark:bg-[#0d1422] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#334155]'
+                        : 'bg-[#f8fafc] dark:bg-[#15181f] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#313b4c]'
                     }`}
                   >
                     <ShoppingCart className="w-3 h-3" />
@@ -999,7 +999,7 @@ export function AssistenteImportacaoPanel({
                     className={`py-1.5 px-2 rounded text-[11px] font-mono font-semibold border flex items-center justify-center space-x-1 cursor-pointer transition ${
                       tipoOperacao === 'vendas'
                         ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-[#f8fafc] dark:bg-[#0d1422] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#334155]'
+                        : 'bg-[#f8fafc] dark:bg-[#15181f] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#313b4c]'
                     }`}
                   >
                     <TrendingUp className="w-3 h-3" />
@@ -1019,7 +1019,7 @@ export function AssistenteImportacaoPanel({
                     className={`py-1.5 px-1.5 rounded text-[11px] font-mono font-bold border cursor-pointer transition truncate ${
                       modoSelecaoEmpresas === 'todas'
                         ? 'bg-[#4f46e5] dark:bg-[#4f46e5] text-white border-[#4338ca] dark:border-[#6366f1] shadow-2xs'
-                        : 'bg-[#f8fafc] dark:bg-[#0d1422] text-slate-900 dark:text-slate-100 border-[#cbd5e1] dark:border-[#334155] hover:border-[#4f46e5]'
+                        : 'bg-[#f8fafc] dark:bg-[#15181f] text-slate-900 dark:text-slate-100 border-[#cbd5e1] dark:border-[#313b4c] hover:border-[#4f46e5]'
                     }`}
                   >
                     Todas ({empresas.length})
@@ -1033,7 +1033,7 @@ export function AssistenteImportacaoPanel({
                     className={`py-1.5 px-1.5 rounded text-[11px] font-mono font-bold border cursor-pointer transition truncate ${
                       modoSelecaoEmpresas === 'empresas'
                         ? 'bg-[#4f46e5] dark:bg-[#4f46e5] text-white border-[#4338ca] dark:border-[#6366f1] shadow-2xs'
-                        : 'bg-[#f8fafc] dark:bg-[#0d1422] text-slate-900 dark:text-slate-100 border-[#cbd5e1] dark:border-[#334155] hover:border-[#4f46e5]'
+                        : 'bg-[#f8fafc] dark:bg-[#15181f] text-slate-900 dark:text-slate-100 border-[#cbd5e1] dark:border-[#313b4c] hover:border-[#4f46e5]'
                     }`}
                   >
                     Empresas
@@ -1047,7 +1047,7 @@ export function AssistenteImportacaoPanel({
                     className={`py-1.5 px-1.5 rounded text-[11px] font-mono font-bold border cursor-pointer transition truncate ${
                       modoSelecaoEmpresas === 'nifs'
                         ? 'bg-[#4f46e5] dark:bg-[#4f46e5] text-white border-[#4338ca] dark:border-[#6366f1] shadow-2xs'
-                        : 'bg-[#f8fafc] dark:bg-[#0d1422] text-slate-900 dark:text-slate-100 border-[#cbd5e1] dark:border-[#334155] hover:border-[#4f46e5]'
+                        : 'bg-[#f8fafc] dark:bg-[#15181f] text-slate-900 dark:text-slate-100 border-[#cbd5e1] dark:border-[#313b4c] hover:border-[#4f46e5]'
                     }`}
                   >
                     NIFs
@@ -1074,7 +1074,7 @@ export function AssistenteImportacaoPanel({
                         className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border transition cursor-pointer ${
                           ativo
                             ? 'bg-[#4338ca] dark:bg-[#4f46e5] text-white border-[#3730a3] dark:border-[#6366f1]'
-                            : 'bg-[#f8fafc] dark:bg-[#0d1422] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#334155] hover:border-[#4f46e5]'
+                            : 'bg-[#f8fafc] dark:bg-[#15181f] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#313b4c] hover:border-[#4f46e5]'
                         }`}
                       >
                         {cat.label}
@@ -1084,8 +1084,8 @@ export function AssistenteImportacaoPanel({
                 </div>
 
                 {/* Lista Pesquisável de Empresas / NIFs */}
-                <div className="bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#2a3a54] rounded p-2 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 px-1.5 py-1 rounded bg-[#e2e8f0] dark:bg-[#182235] border border-[#cbd5e1] dark:border-[#2a3a54] text-[10px] font-mono font-bold text-slate-900 dark:text-slate-100">
+                <div className="bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] rounded p-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 px-1.5 py-1 rounded bg-[#e2e8f0] dark:bg-[#293140] border border-[#cbd5e1] dark:border-[#313b4c] text-[10px] font-mono font-bold text-slate-900 dark:text-slate-100">
                     <span className="truncate">
                       {selecionadasIds.size === empresas.length && empresas.length > 0
                         ? `Todas já incluídas (${selecionadasIds.size}/${empresas.length})`
@@ -1110,7 +1110,7 @@ export function AssistenteImportacaoPanel({
                               ? 'Pesquisar nome da empresa...'
                               : 'Pesquisar NIF, nome ou código...'
                         }
-                        className="w-full text-[11px] font-mono bg-white dark:bg-[#111827] border border-[#cbd5e1] dark:border-[#334155] rounded pl-6 pr-2 py-1 text-slate-900 dark:text-white focus:outline-none focus:border-[#4f46e5]"
+                        className="w-full text-[11px] font-mono bg-white dark:bg-[#1b2029] border border-[#cbd5e1] dark:border-[#313b4c] rounded pl-6 pr-2 py-1 text-slate-900 dark:text-white focus:outline-none focus:border-[#4f46e5]"
                       />
                     </div>
                     <button
@@ -1139,13 +1139,13 @@ export function AssistenteImportacaoPanel({
                         onLimparEmpresas();
                         animarRatoParaAlvo('empresa-selector', 'Seleção limpa na barra principal', { clientX: e.clientX, clientY: e.clientY }, undefined, 'zona-2');
                       }}
-                      className="px-2 py-1 rounded bg-[#e2e8f0] dark:bg-[#1e293b] border border-[#cbd5e1] dark:border-[#334155] disabled:opacity-45 disabled:cursor-not-allowed text-[10px] font-mono font-semibold text-slate-900 dark:text-slate-200 cursor-pointer shrink-0"
+                      className="px-2 py-1 rounded bg-[#e2e8f0] dark:bg-[#293140] border border-[#cbd5e1] dark:border-[#313b4c] disabled:opacity-45 disabled:cursor-not-allowed text-[10px] font-mono font-semibold text-slate-900 dark:text-slate-200 cursor-pointer shrink-0"
                     >
                       Limpar
                     </button>
                   </div>
 
-                  <div className="max-h-40 overflow-y-auto divide-y divide-[#e2e8f0] dark:divide-[#1e293b]">
+                  <div className="max-h-40 overflow-y-auto divide-y divide-[#e2e8f0] dark:divide-[#293140]">
                     {empresasFiltradas.map(emp => {
                       const checked = selecionadasIds.has(emp.id);
                       const nifExibido = modoPrivacidade ? mascararNif(emp.nif) : emp.nif;
@@ -1153,8 +1153,8 @@ export function AssistenteImportacaoPanel({
                       return (
                         <label
                           key={emp.id}
-                          className={`flex items-center space-x-2 py-1.5 px-1 cursor-pointer text-[11px] font-mono hover:bg-[#eef2ff] dark:hover:bg-[#1e293b] ${
-                            checked ? 'bg-[#eef2ff] dark:bg-[#1e293b]' : ''
+                          className={`flex items-center space-x-2 py-1.5 px-1 cursor-pointer text-[11px] font-mono hover:bg-[#eef2ff] dark:hover:bg-[#293140] ${
+                            checked ? 'bg-[#eef2ff] dark:bg-[#293140]' : ''
                           }`}
                         >
                           <input
@@ -1214,7 +1214,7 @@ export function AssistenteImportacaoPanel({
             <button
               type="button"
               onClick={e => irParaPasso(2, e)}
-              className="w-full text-left rounded-md border border-[#cbd5e1] dark:border-[#2a3a54] bg-[#e2e8f0] dark:bg-[#162032] hover:border-[#4f46e5] dark:hover:border-[#6366f1] px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2"
+              className="w-full text-left rounded-md border border-[#cbd5e1] dark:border-[#313b4c] bg-[#e2e8f0] dark:bg-[#1f2436] hover:border-[#4f46e5] dark:hover:border-[#6366f1] px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2"
             >
               <div className="flex items-center space-x-2 min-w-0">
                 <span
@@ -1228,7 +1228,7 @@ export function AssistenteImportacaoPanel({
                   Empresas · {labelOperacaoCurto} · {selecionadasIds.size} selecionada(s)
                 </span>
               </div>
-              <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#0d1422] border border-[#94a3b8] dark:border-[#334155] text-[9.5px] font-mono font-bold text-[#4338ca] dark:text-[#a5b4fc] shrink-0">
+              <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#15181f] border border-[#94a3b8] dark:border-[#313b4c] text-[9.5px] font-mono font-bold text-[#4338ca] dark:text-[#a5b4fc] shrink-0">
                 {passosConfirmados.has(2) ? 'Alterar' : 'Abrir'}
               </span>
             </button>
@@ -1238,7 +1238,7 @@ export function AssistenteImportacaoPanel({
           {passoAtivo === 3 ? (
             <div
               ref={step3Ref}
-              className="rounded-md border-2 border-[#4f46e5] dark:border-[#6366f1] bg-white dark:bg-[#162032] p-3 shadow-md"
+              className="rounded-md border-2 border-[#4f46e5] dark:border-[#6366f1] bg-white dark:bg-[#1f2436] p-3 shadow-md"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center space-x-2 min-w-0">
@@ -1255,14 +1255,14 @@ export function AssistenteImportacaoPanel({
                     {modoConsulta ? 'Que Período Consultar' : 'Que Período Importar'}
                   </span>
                 </div>
-                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#eef2ff] dark:bg-[#0d1422] border border-[#c7d2fe] dark:border-[#3730a3] text-[#3730a3] dark:text-[#a5b4fc] shrink-0">
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#eef2ff] dark:bg-[#15181f] border border-[#c7d2fe] dark:border-[#3730a3] text-[#3730a3] dark:text-[#a5b4fc] shrink-0">
                   {ano}{mesesSelecionados ? ` · ${mesesSelecionados.size}m` : ''}
                 </span>
               </div>
 
               <div className="mt-2.5 space-y-2">
                 {/* Seletor de Ano */}
-                <div className="flex items-center justify-between bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#2a3a54] rounded px-2.5 py-1.5">
+                <div className="flex items-center justify-between bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] rounded px-2.5 py-1.5">
                   <div className="flex items-center space-x-1.5 text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">
                     <Calendar className="w-3.5 h-3.5 text-[#4f46e5] dark:text-[#818cf8]" />
                     <span>Exercício Fiscal</span>
@@ -1275,7 +1275,7 @@ export function AssistenteImportacaoPanel({
                         onAnoChange(novo);
                         animarRatoParaAlvo('ano-selector', `Exercício alterado para ${novo}`, { clientX: e.clientX, clientY: e.clientY }, undefined, 'zona-3');
                       }}
-                      className="p-1 rounded bg-[#e2e8f0] dark:bg-[#1e293b] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] text-slate-900 dark:text-slate-100 cursor-pointer"
+                      className="p-1 rounded bg-[#e2e8f0] dark:bg-[#293140] hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] text-slate-900 dark:text-slate-100 cursor-pointer"
                       title="Ano Anterior"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
@@ -1293,7 +1293,7 @@ export function AssistenteImportacaoPanel({
                         }
                       }}
                       disabled={ano >= anoAtual}
-                      className={`p-1 rounded bg-[#e2e8f0] dark:bg-[#1e293b] text-slate-900 dark:text-slate-100 ${
+                      className={`p-1 rounded bg-[#e2e8f0] dark:bg-[#293140] text-slate-900 dark:text-slate-100 ${
                         ano >= anoAtual ? 'opacity-25 cursor-not-allowed' : 'hover:bg-[#c7d2fe] dark:hover:bg-[#2a3954] cursor-pointer'
                       }`}
                       title="Ano Seguinte"
@@ -1314,7 +1314,7 @@ export function AssistenteImportacaoPanel({
                             onSelecionarAnoTodo();
                             animarRatoParaAlvo('periodo-ano-todo', 'Ano completo marcado na barra', { clientX: e.clientX, clientY: e.clientY }, undefined, 'zona-3');
                           }}
-                          className="px-2 py-1 rounded bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#334155] hover:border-[#4f46e5] font-semibold text-slate-900 dark:text-slate-100 cursor-pointer"
+                          className="px-2 py-1 rounded bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] hover:border-[#4f46e5] font-semibold text-slate-900 dark:text-slate-100 cursor-pointer"
                         >
                           Ano Completo
                         </button>
@@ -1326,7 +1326,7 @@ export function AssistenteImportacaoPanel({
                             onSelecionarMesAtual();
                             animarRatoParaAlvo('periodo-mes-atual', 'Mês atual marcado na barra', { clientX: e.clientX, clientY: e.clientY }, undefined, 'zona-3');
                           }}
-                          className="px-2 py-1 rounded bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#334155] hover:border-[#4f46e5] font-semibold text-slate-900 dark:text-slate-100 cursor-pointer"
+                          className="px-2 py-1 rounded bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] hover:border-[#4f46e5] font-semibold text-slate-900 dark:text-slate-100 cursor-pointer"
                         >
                           Mês Atual
                         </button>
@@ -1340,7 +1340,7 @@ export function AssistenteImportacaoPanel({
                               onSelecionarTrimestre(t);
                               animarRatoParaAlvo('zona-3', `T${t} selecionado na matriz`, { clientX: e.clientX, clientY: e.clientY }, undefined, 'zona-3');
                             }}
-                            className="px-1.5 py-1 rounded bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#334155] hover:border-[#4f46e5] font-bold text-slate-900 dark:text-slate-100 cursor-pointer"
+                            className="px-1.5 py-1 rounded bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] hover:border-[#4f46e5] font-bold text-slate-900 dark:text-slate-100 cursor-pointer"
                           >
                             T{t}
                           </button>
@@ -1363,10 +1363,10 @@ export function AssistenteImportacaoPanel({
                             }}
                             className={`py-1 rounded text-[11px] font-mono font-semibold border transition cursor-pointer ${
                               futuro
-                                ? 'opacity-30 cursor-not-allowed bg-[#e2e8f0] dark:bg-[#0d1422] border-[#cbd5e1] dark:border-[#1e293b] text-slate-500 dark:text-slate-500'
+                                ? 'opacity-30 cursor-not-allowed bg-[#e2e8f0] dark:bg-[#15181f] border-[#cbd5e1] dark:border-[#293140] text-slate-500 dark:text-slate-500'
                                 : ativo
                                   ? 'bg-[#4f46e5] dark:bg-[#4f46e5] text-white border-[#4338ca] font-bold'
-                                  : 'bg-[#f8fafc] dark:bg-[#0d1422] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#334155] hover:border-[#4f46e5]'
+                                  : 'bg-[#f8fafc] dark:bg-[#15181f] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#313b4c] hover:border-[#4f46e5]'
                             }`}
                           >
                             {m.nome}
@@ -1376,7 +1376,7 @@ export function AssistenteImportacaoPanel({
                     </div>
                   </>
                 ) : (
-                  <div className="px-2.5 py-1.5 rounded bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#2a3a54] text-[11px] font-mono text-slate-800 dark:text-slate-200">
+                  <div className="px-2.5 py-1.5 rounded bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] text-[11px] font-mono text-slate-800 dark:text-slate-200">
                     Extração configurada para todo o exercício de <strong className="text-slate-950 dark:text-white">{ano}</strong>.
                   </div>
                 )}
@@ -1396,7 +1396,7 @@ export function AssistenteImportacaoPanel({
             <button
               type="button"
               onClick={e => irParaPasso(3, e)}
-              className="w-full text-left rounded-md border border-[#cbd5e1] dark:border-[#2a3a54] bg-[#e2e8f0] dark:bg-[#162032] hover:border-[#4f46e5] dark:hover:border-[#6366f1] px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2"
+              className="w-full text-left rounded-md border border-[#cbd5e1] dark:border-[#313b4c] bg-[#e2e8f0] dark:bg-[#1f2436] hover:border-[#4f46e5] dark:hover:border-[#6366f1] px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2"
             >
               <div className="flex items-center space-x-2 min-w-0">
                 <span
@@ -1410,7 +1410,7 @@ export function AssistenteImportacaoPanel({
                   Período · Exercício {ano}{mesesSelecionados ? ` (${mesesSelecionados.size}m)` : ' (Ano todo)'}
                 </span>
               </div>
-              <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#0d1422] border border-[#94a3b8] dark:border-[#334155] text-[9.5px] font-mono font-bold text-[#4338ca] dark:text-[#a5b4fc] shrink-0">
+              <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#15181f] border border-[#94a3b8] dark:border-[#313b4c] text-[9.5px] font-mono font-bold text-[#4338ca] dark:text-[#a5b4fc] shrink-0">
                 {passosConfirmados.has(3) ? 'Alterar' : 'Abrir'}
               </span>
             </button>
@@ -1420,7 +1420,7 @@ export function AssistenteImportacaoPanel({
           {passoAtivo === 4 ? (
             <div
               ref={step4Ref}
-              className="rounded-md border-2 border-[#4f46e5] dark:border-[#6366f1] bg-white dark:bg-[#162032] p-3 shadow-md"
+              className="rounded-md border-2 border-[#4f46e5] dark:border-[#6366f1] bg-white dark:bg-[#1f2436] p-3 shadow-md"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center space-x-2 min-w-0">
@@ -1437,7 +1437,7 @@ export function AssistenteImportacaoPanel({
               </div>
 
               <div className="mt-2.5 space-y-2">
-                <div className="p-2.5 rounded bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#2a3a54] text-[11px] font-mono space-y-1 text-slate-800 dark:text-slate-200">
+                <div className="p-2.5 rounded bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] text-[11px] font-mono space-y-1 text-slate-800 dark:text-slate-200">
                   <div className="flex items-start justify-between gap-2">
                     <span className="shrink-0 font-semibold">Destino:</span>
                     <span className="font-bold text-slate-950 dark:text-white break-all text-right">{caminhoExibido}</span>
@@ -1458,7 +1458,7 @@ export function AssistenteImportacaoPanel({
                 </div>
 
                 {opcoesExtras && (
-                  <div className="bg-[#f8fafc] dark:bg-[#0d1422] border border-[#cbd5e1] dark:border-[#2a3a54] rounded overflow-hidden">
+                  <div className="bg-[#f8fafc] dark:bg-[#15181f] border border-[#cbd5e1] dark:border-[#313b4c] rounded overflow-hidden">
                     <button
                       type="button"
                       onClick={e => {
@@ -1468,7 +1468,7 @@ export function AssistenteImportacaoPanel({
                           animarRatoParaAlvo('btn-opcoes', 'Estas opções também existem aqui na barra', { clientX: e.clientX, clientY: e.clientY }, undefined, 'zona-4');
                         }
                       }}
-                      className="w-full px-2.5 py-1.5 flex items-center justify-between text-[11px] font-mono font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#e2e8f0] dark:hover:bg-[#1e293b] cursor-pointer"
+                      className="w-full px-2.5 py-1.5 flex items-center justify-between text-[11px] font-mono font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#e2e8f0] dark:hover:bg-[#293140] cursor-pointer"
                     >
                       <span className="flex items-center space-x-1.5">
                         <SlidersHorizontal className="w-3 h-3 text-[#4f46e5] dark:text-[#818cf8]" />
@@ -1477,7 +1477,7 @@ export function AssistenteImportacaoPanel({
                       <ChevronDown className={`w-3.5 h-3.5 transition-transform ${opcoesAbertas ? 'rotate-180' : ''}`} />
                     </button>
                     {opcoesAbertas && (
-                      <div className="p-2.5 border-t border-[#cbd5e1] dark:border-[#2a3a54] space-y-2">
+                      <div className="p-2.5 border-t border-[#cbd5e1] dark:border-[#313b4c] space-y-2">
                         {opcoesExtras}
                       </div>
                     )}
@@ -1503,7 +1503,7 @@ export function AssistenteImportacaoPanel({
             <button
               type="button"
               onClick={e => irParaPasso(4, e)}
-              className="w-full text-left rounded-md border border-[#cbd5e1] dark:border-[#2a3a54] bg-[#e2e8f0] dark:bg-[#162032] hover:border-[#4f46e5] dark:hover:border-[#6366f1] px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2"
+              className="w-full text-left rounded-md border border-[#cbd5e1] dark:border-[#313b4c] bg-[#e2e8f0] dark:bg-[#1f2436] hover:border-[#4f46e5] dark:hover:border-[#6366f1] px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2"
             >
               <div className="flex items-center space-x-2 min-w-0">
                 <span className="w-5 h-5 rounded-full bg-[#4f46e5] text-white flex items-center justify-center text-[11px] font-mono font-bold shrink-0">
@@ -1513,7 +1513,7 @@ export function AssistenteImportacaoPanel({
                   {modoConsulta ? 'Consultar' : 'Iniciar'} · {selecionadasIds.size} selecionada(s) · {ano}
                 </span>
               </div>
-              <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#0d1422] border border-[#94a3b8] dark:border-[#334155] text-[9.5px] font-mono font-bold text-[#4338ca] dark:text-[#a5b4fc] shrink-0">
+              <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#15181f] border border-[#94a3b8] dark:border-[#313b4c] text-[9.5px] font-mono font-bold text-[#4338ca] dark:text-[#a5b4fc] shrink-0">
                 Abrir
               </span>
             </button>

@@ -14,6 +14,7 @@ import {
   ArrowUp, 
   ArrowDown, 
   Power, 
+  PowerOff,
   ShoppingCart, 
   TrendingUp, 
   Square, 
@@ -60,7 +61,9 @@ import {
   tentarRestaurarPermissaoSilenciosaNoClique,
   obterAlimentarXmlLegadoAtivo,
   guardarConfigXmlLegadoNoConectorLocal,
+  persistirEstadoAtivoEntidadesLocal,
 } from '../lib/localFsBridge';
+import { useTableBulkSelection } from '../lib/useTableBulkSelection';
 
 function isTransientSyncMessage(msg?: string): boolean {
   if (!msg) return false;
@@ -90,10 +93,12 @@ import { matchesUniversalSearch } from '../lib/tableSearch';
 
 interface Entidade {
   id: string;
+  pb_id?: string;
   cod?: string;
   nif: string;
   nif_cc?: string;
   nomecli: string;
+  ativo?: boolean;
   tem_credenciais_at?: boolean;
   pode_executar_download?: boolean;
   pode_executar_upload?: boolean;
@@ -466,6 +471,17 @@ export default function CommandCenter({
   const [senhasInvalidas, setSenhasInvalidas] = useState<Record<string, string>>({});
   const [entidades2fa, setEntidades2fa] = useState<Record<string, Entidade2faInfo>>({});
   const [pesquisaTabela, setPesquisaTabela] = useState<string>('');
+  const [filtroAtivo, setFiltroAtivo] = useState<'ativas' | 'inativas' | 'todas'>('ativas');
+  const [filtrosRapidos, setFiltrosRapidos] = useState<
+    Set<'com_dados' | 'sem_dados' | 'incompletos' | 'com_erro' | 'sem_credenciais' | 'selecionadas' | 'com_2fa'>
+  >(() => new Set());
+  const [alterandoEstadoAtivo, setAlterandoEstadoAtivo] = useState<boolean>(false);
+  const [undoToast, setUndoToast] = useState<{
+    mensagem: string;
+    items: Array<{ nif: string; pb_id?: string }>;
+    ativoAnterior: boolean;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
   const [carregandoMatriz, setCarregandoMatriz] = useState<boolean>(false);
   
   // Ordenação das colunas da tabela
@@ -909,7 +925,7 @@ export default function CommandCenter({
 
   const recarregarEntidadesApi = async () => {
     try {
-      const res = await fetch("http://127.0.0.1:8015/api/entidades");
+      const res = await fetch("http://127.0.0.1:8015/api/entidades?incluir_inativas=1");
       if (res.ok) {
         const data = await res.json();
         if (data.entidades) {
@@ -933,7 +949,7 @@ export default function CommandCenter({
     let cancel = false;
     async function loadEntidades() {
       try {
-        const res = await fetch("http://127.0.0.1:8015/api/entidades");
+        const res = await fetch("http://127.0.0.1:8015/api/entidades?incluir_inativas=1");
         if (res.ok) {
           const data = await res.json();
           if (!cancel && data.entidades) {
@@ -1788,11 +1804,137 @@ export default function CommandCenter({
     );
   };
 
+  const contagensEstadoAtivo = useMemo(() => {
+    let ativas = 0;
+    let inativas = 0;
+    for (const e of entidades) {
+      if (e.ativo === false) inativas++;
+      else ativas++;
+    }
+    return { ativas, inativas, todas: entidades.length };
+  }, [entidades]);
+
+  const toggleFiltroRapido = (
+    chave: 'com_dados' | 'sem_dados' | 'incompletos' | 'com_erro' | 'sem_credenciais' | 'selecionadas' | 'com_2fa'
+  ) => {
+    setFiltrosRapidos(prev => {
+      const next = new Set(prev);
+      if (next.has(chave)) next.delete(chave);
+      else next.add(chave);
+      return next;
+    });
+  };
+
+  const limparTodosFiltrosTabela = () => {
+    setFiltroAtivo('ativas');
+    setFiltrosRapidos(new Set());
+    setNifFiltroEmpresa('');
+    setPesquisaTabela('');
+  };
+
+  const alterarEstadoAtivoEntidades = async (
+    alvoEntidades: Entidade[],
+    novoAtivo: boolean,
+    isUndo = false
+  ) => {
+    if (isReadOnlyUser || alterandoEstadoAtivo || alvoEntidades.length === 0) return;
+    const items = alvoEntidades
+      .map(e => ({
+        id: e.id,
+        nif: (e.nif || e.nif_cc || '').trim(),
+        pb_id: e.pb_id,
+      }))
+      .filter(x => x.nif.length === 9);
+    if (items.length === 0) return;
+
+    const nifsSet = new Set(items.map(x => x.nif));
+    const idsDesativadas = new Set(items.map(x => x.id));
+
+    setAlterandoEstadoAtivo(true);
+    setEntidades(prev =>
+      prev.map(e => {
+        const n = (e.nif || e.nif_cc || '').trim();
+        return nifsSet.has(n) ? { ...e, ativo: novoAtivo } : e;
+      })
+    );
+    if (!novoAtivo) {
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        for (const id of idsDesativadas) next.delete(id);
+        return next;
+      });
+    }
+
+    try {
+      const res = await persistirEstadoAtivoEntidadesLocal(items, novoAtivo);
+      if (!res.ok) {
+        setEntidades(prev =>
+          prev.map(e => {
+            const n = (e.nif || e.nif_cc || '').trim();
+            return nifsSet.has(n) ? { ...e, ativo: !novoAtivo } : e;
+          })
+        );
+        setLoginStatusMsg({ tipo: 'erro', texto: res.mensagem });
+        window.setTimeout(() => setLoginStatusMsg(null), 4000);
+        return;
+      }
+
+      if (undoTimerRef.current) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+      if (!isUndo) {
+        setUndoToast({
+          mensagem: res.mensagem,
+          items: items.map(({ nif, pb_id }) => ({ nif, pb_id })),
+          ativoAnterior: !novoAtivo,
+        });
+        undoTimerRef.current = window.setTimeout(() => {
+          setUndoToast(null);
+        }, 5500);
+      } else {
+        setUndoToast(null);
+      }
+    } finally {
+      setAlterandoEstadoAtivo(false);
+    }
+  };
+
   // Filtragem e Ordenação Inteligente com Salto de Jobs Ativos para o Topo
   const entidadesFiltradasEOrdenadas = useMemo(() => {
     const filtradas = entidades.filter(e => {
+      const isAtiva = e.ativo !== false;
+      if (filtroAtivo === 'ativas' && !isAtiva) return false;
+      if (filtroAtivo === 'inativas' && isAtiva) return false;
+
       const nif = (e.nif || e.nif_cc || '').trim();
       if (nifFiltroEmpresa && nif !== nifFiltroEmpresa) return false;
+
+      if (filtrosRapidos.size > 0) {
+        const dadosEmp = matriz[nif];
+        const totalDocs = dadosEmp?.total_docs_ano || 0;
+        const st = getEntityStatusInfo(e);
+        const info2fa = entidades2fa[nif];
+        const temIncompleto =
+          Boolean(dadosEmp?.tem_incompletos) ||
+          (dadosEmp?.meses_incompletos?.length || 0) > 0 ||
+          st.type === 'partial';
+        const temErro =
+          Boolean(senhasInvalidas[nif]) ||
+          st.type === 'invalid_pass' ||
+          st.type === 'blocked_2fa' ||
+          st.type === 'timeout_2fa' ||
+          st.type === 'suspended' ||
+          st.type === 'permission';
+
+        if (filtrosRapidos.has('com_dados') && totalDocs <= 0) return false;
+        if (filtrosRapidos.has('sem_dados') && totalDocs > 0) return false;
+        if (filtrosRapidos.has('incompletos') && !temIncompleto) return false;
+        if (filtrosRapidos.has('com_erro') && !temErro) return false;
+        if (filtrosRapidos.has('sem_credenciais') && e.tem_credenciais_at !== false) return false;
+        if (filtrosRapidos.has('selecionadas') && !selectedIds.has(e.id)) return false;
+        if (filtrosRapidos.has('com_2fa') && info2fa?.estado !== 'sms_autorizado') return false;
+      }
+
       if (pesquisaTabela.trim()) {
         const st = getEntityStatusInfo(e);
         const info2fa = entidades2fa[nif];
@@ -1801,6 +1943,7 @@ export default function CommandCenter({
           e.nomecli,
           e.cod,
           e.id,
+          isAtiva ? 'ativa' : 'inativa',
           st.label,
           st.detail,
           senhasInvalidas[nif],
@@ -1863,7 +2006,28 @@ export default function CommandCenter({
 
       return sortDir === 'asc' ? comp : -comp;
     });
-  }, [entidades, nifFiltroEmpresa, pesquisaTabela, matriz, ultimasExecucoes, estimativasVolume, senhasInvalidas, entidades2fa, activeJobs, pendingBatchIds, syncStatus, entidadeErros, sortCol, sortDir, batchSyncIds]);
+  }, [entidades, filtroAtivo, filtrosRapidos, selectedIds, nifFiltroEmpresa, pesquisaTabela, matriz, ultimasExecucoes, estimativasVolume, senhasInvalidas, entidades2fa, activeJobs, pendingBatchIds, syncStatus, entidadeErros, sortCol, sortDir, batchSyncIds]);
+
+  const orderedVisibleIds = useMemo(
+    () => entidadesFiltradasEOrdenadas.map(e => e.id),
+    [entidadesFiltradasEOrdenadas]
+  );
+
+  const bulkSelection = useTableBulkSelection({
+    orderedIds: orderedVisibleIds,
+    selectedIds,
+    setSelectedIds,
+  });
+
+  const entidadesSelecionadasAtivas = useMemo(
+    () => entidades.filter(e => selectedIds.has(e.id) && e.ativo !== false),
+    [entidades, selectedIds]
+  );
+
+  const entidadesSelecionadasInativas = useMemo(
+    () => entidades.filter(e => selectedIds.has(e.id) && e.ativo === false),
+    [entidades, selectedIds]
+  );
 
   // Totais agregados calculados para a barra de rodapé e contadores mensais
   const { totalGeralDocs, totaisPorMes } = useMemo(() => {
@@ -1899,20 +2063,20 @@ export default function CommandCenter({
   }, [mesesAtivos, totaisPorMes]);
 
   const toggleSelectAll = () => {
-    if (selectedIds.size === entidadesFiltradasEOrdenadas.length && entidadesFiltradasEOrdenadas.length > 0) {
+    const elegiveis =
+      filtroAtivo === 'inativas'
+        ? entidadesFiltradasEOrdenadas
+        : entidadesFiltradasEOrdenadas.filter(e => e.ativo !== false);
+    const allSelected = elegiveis.length > 0 && elegiveis.every(e => selectedIds.has(e.id));
+    if (allSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(entidadesFiltradasEOrdenadas.map(e => e.id)));
+      setSelectedIds(new Set(elegiveis.map(e => e.id)));
     }
   };
 
   const toggleEntity = (id: string) => {
-    setSelectedIds(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(id)) newSet.delete(id);
-      else newSet.add(id);
-      return newSet;
-    });
+    bulkSelection.handleItemClick(id);
   };
 
   const limparHistoricoEstados = () => {
@@ -2223,11 +2387,11 @@ export default function CommandCenter({
       console.warn("Aviso ao carregar estimativas no handleSync:", err);
     }
 
-    // 2. Ordenação Inteligente SJF: menor volume estimado primeiro (0 ➔ N), excluindo bloqueadas por 2FA
+    // 2. Ordenação Inteligente SJF: menor volume estimado primeiro (0 ➔ N), excluindo bloqueadas por 2FA ou inativas
     const entidadesParaSincronizar = Array.from(selectedIds)
       .map(id => entidades.find(e => e.id === id))
       .filter((e): e is Entidade => {
-        if (!e) return false;
+        if (!e || e.ativo === false) return false;
         const n = (e.nif || e.nif_cc || '').trim();
         return entidades2fa[n]?.estado !== 'bloqueado_2fa';
       })
@@ -2279,9 +2443,9 @@ export default function CommandCenter({
           <span className="page-kicker text-primary font-mono text-[9.5px] uppercase tracking-[0.2em] font-semibold block mb-0.5">
             Controlo & Auditoria Fiscal
           </span>
-          <h1 className="page-title text-lg sm:text-xl font-display font-light text-foreground tracking-[-0.015em] flex items-center flex-wrap gap-2">
+          <h1 className="page-title text-lg sm:text-xl font-display font-medium text-foreground tracking-[-0.015em] flex items-center flex-wrap gap-2">
             <span>Matriz de Extração e Controlo e-Fatura</span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-mono font-bold bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border border-[#0284c7] dark:border-sky-700 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-mono font-bold bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border border-[#0284c7] dark:border-sky-700 shadow-2xs">
               <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
               Exercício {ano}
             </span>
@@ -2298,7 +2462,7 @@ export default function CommandCenter({
             onClick={() => (assistenteAberto ? fecharAssistente() : abrirAssistente())}
             className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-bold transition shadow-xs cursor-pointer ${
               assistenteAberto
-                ? 'bg-[#eef2ff] dark:bg-[#162032] text-[#4338ca] dark:text-[#a5b4fc] border border-[#4f46e5] dark:border-[#6366f1]'
+                ? 'bg-[#eef2ff] dark:bg-[#1f2436] text-[#4338ca] dark:text-[#a5b4fc] border border-[#4f46e5] dark:border-[#6366f1]'
                 : 'bg-[#4f46e5] hover:bg-[#4338ca] text-white border border-[#4f46e5]'
             }`}
             title="Abrir ou fechar o Assistente Guiado Passo a Passo"
@@ -2335,7 +2499,7 @@ export default function CommandCenter({
 
           {apiOnline && localDiskSyncPending > 0 && (
             <div
-              className="flex items-center space-x-1.5 bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-800 text-[#0284c7] dark:text-sky-300 px-2.5 py-1.5 rounded-full text-[11px] font-mono font-semibold shadow-2xs select-none"
+              className="flex items-center space-x-1.5 bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 text-[#0284c7] dark:text-sky-300 px-2.5 py-1.5 rounded-full text-[11px] font-mono font-semibold shadow-2xs select-none"
               title="A gravar automaticamente as bases de dados concluídas na pasta local do escritório"
             >
               <Loader2 className="w-3 h-3 animate-spin shrink-0" />
@@ -2397,7 +2561,7 @@ export default function CommandCenter({
               {/* Popover / Dropdown do Worker */}
               {dropdownWorkerAberto && (
                 <div 
-                  className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-lg shadow-xl p-3 z-50 text-xs font-mono animate-in fade-in slide-in-from-top-2 duration-150"
+                  className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-lg shadow-xl p-3 z-50 text-xs font-mono animate-in fade-in slide-in-from-top-2 duration-150"
                   onClick={e => e.stopPropagation()}
                 >
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-border">
@@ -2498,7 +2662,7 @@ export default function CommandCenter({
                   if (res.ok) setModoPortalWebForcado(false);
                 } catch {}
               }}
-              className="flex items-center space-x-1.5 bg-amber-100 dark:bg-[#241a08] hover:bg-amber-200 dark:hover:bg-[#33250c] border border-amber-400 dark:border-amber-700 px-3 py-1.5 rounded-full text-xs font-mono font-semibold text-amber-900 dark:text-amber-200 transition-colors cursor-pointer shadow-2xs"
+              className="flex items-center space-x-1.5 bg-amber-100 dark:bg-[#352811] hover:bg-amber-200 dark:hover:bg-[#3f3015] border border-amber-400 dark:border-amber-700 px-3 py-1.5 rounded-full text-xs font-mono font-semibold text-amber-900 dark:text-amber-200 transition-colors cursor-pointer shadow-2xs"
               title="Todas as extrações estão a recolher diretamente pelo Portal Web e-Fatura. Clique para voltar ao modo automático."
             >
               <Globe className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0" />
@@ -2519,21 +2683,21 @@ export default function CommandCenter({
               <span className="text-slate-700 dark:text-slate-300 flex items-center space-x-1">
                 <span>Centro de Dados Online</span>
                 {versaoMotor && (
-                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-[#091e1a] border border-emerald-300 dark:border-emerald-800 px-1.5 py-0.5 rounded">
+                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-[#102e26] border border-emerald-300 dark:border-emerald-800 px-1.5 py-0.5 rounded">
                     v{versaoMotor}
                   </span>
                 )}
               </span>
             </div>
           ) : aLigarMotor ? (
-            <div className="flex items-center space-x-2 bg-amber-100 dark:bg-[#241a08] border border-amber-400 dark:border-amber-800 px-3 py-1.5 rounded-full text-xs font-mono text-amber-800 dark:text-amber-300 shadow-2xs">
+            <div className="flex items-center space-x-2 bg-amber-100 dark:bg-[#352811] border border-amber-400 dark:border-amber-800 px-3 py-1.5 rounded-full text-xs font-mono text-amber-800 dark:text-amber-300 shadow-2xs">
               <Loader2 className="w-3 h-3 animate-spin shrink-0 text-amber-600 dark:text-amber-400" />
               <span>A ligar ao Centro de Dados...</span>
             </div>
           ) : (
             <button
               onClick={ligarMotorAutomatico}
-              className="flex items-center space-x-1.5 bg-rose-50 dark:bg-[#290f14] hover:bg-rose-100 dark:hover:bg-[#3b151d] border border-rose-300 dark:border-rose-800 px-3 py-1.5 rounded-full text-xs font-mono text-rose-700 dark:text-rose-300 transition-colors cursor-pointer shadow-2xs"
+              className="flex items-center space-x-1.5 bg-rose-50 dark:bg-[#3b191f] hover:bg-rose-100 dark:hover:bg-[#471e26] border border-rose-300 dark:border-rose-800 px-3 py-1.5 rounded-full text-xs font-mono text-rose-700 dark:text-rose-300 transition-colors cursor-pointer shadow-2xs"
               title="O Centro de Dados do escritório está desligado. Clique para reconectar."
             >
               <Power className="w-3 h-3 shrink-0" />
@@ -2545,7 +2709,7 @@ export default function CommandCenter({
 
       {/* Aviso Claro quando o Motor / Centro de Dados está indisponível */}
       {apiOnline === false && !aLigarMotor && (
-        <div className="p-3 bg-rose-50 dark:bg-[#290f14] border border-rose-400 dark:border-rose-800 rounded-md text-rose-800 dark:text-rose-200 font-mono text-xs flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="p-3 bg-rose-50 dark:bg-[#3b191f] border border-rose-400 dark:border-rose-800 rounded-md text-rose-800 dark:text-rose-200 font-mono text-xs flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center space-x-2.5">
             <ServerCrash className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <span>
@@ -2589,7 +2753,7 @@ export default function CommandCenter({
         <div className="flex-1 flex flex-col gap-2.5 min-w-0 min-h-0">
 
           {/* Barra Operacional Minimalista com Destaque Sincronizado */}
-          <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-2.5 shadow-2xs shrink-0 flex flex-wrap items-center justify-between gap-2 overflow-visible before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
+          <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-2.5 shadow-2xs shrink-0 flex flex-wrap items-center justify-between gap-2 overflow-visible before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
 
             {/* Zona 1: Pasta de Destino dos Dados */}
             <div
@@ -2597,13 +2761,13 @@ export default function CommandCenter({
               onClick={() => assistenteAberto && setPassoAssistente(1)}
               className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded border text-[11px] font-mono transition ${
                 assistenteAberto && passoAssistente === 1
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
-                  passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                  passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                 }`}>
                   ① Destino
                 </span>
@@ -2637,18 +2801,18 @@ export default function CommandCenter({
               onClick={() => assistenteAberto && setPassoAssistente(2)}
               className={`flex flex-wrap items-center gap-2 px-2 py-1 rounded border transition ${
                 assistenteAberto && passoAssistente === 2
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                  passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                  passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                 }`}>
                   ② Empresas
                 </span>
               )}
-              <div className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] p-0.5 rounded border border-slate-200 dark:border-[#1e344f]">
+              <div className="flex items-center space-x-1 bg-white dark:bg-[#222733] p-0.5 rounded border border-slate-200 dark:border-[#313b4c]">
                 <button
                   type="button"
                   data-evo-guide-target="op-compras"
@@ -2656,7 +2820,7 @@ export default function CommandCenter({
                   className={`py-1 px-2.5 text-xs font-mono rounded font-semibold transition-all cursor-pointer flex items-center space-x-1.5 ${
                     tipoOperacao === 'compras'
                       ? 'bg-[#0284c7] text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1a2c40]'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                   }`}
                   title="Faturas de Fornecedores / Compras"
                 >
@@ -2670,7 +2834,7 @@ export default function CommandCenter({
                   className={`py-1 px-2.5 text-xs font-mono rounded font-semibold transition-all cursor-pointer flex items-center space-x-1.5 ${
                     tipoOperacao === 'vendas'
                       ? 'bg-emerald-600 text-white shadow-2xs'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1a2c40]'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                   }`}
                   title="Faturas Emitidas / Vendas a Clientes"
                 >
@@ -2703,7 +2867,7 @@ export default function CommandCenter({
                   title="Pesquisar e selecionar empresa na Matriz"
                 />
 
-                <span className="text-[11px] font-mono text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1e344f] shrink-0 tabular-nums">
+                <span className="text-[11px] font-mono text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] shrink-0 tabular-nums">
                   {selectedIds.size}/{entidades.length}
                 </span>
               </div>
@@ -2715,23 +2879,23 @@ export default function CommandCenter({
               onClick={() => assistenteAberto && setPassoAssistente(3)}
               className={`flex flex-wrap items-center gap-1.5 px-2 py-1 rounded border transition ${
                 assistenteAberto && passoAssistente === 3
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                  passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                  passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                 }`}>
                   ③ Período
                 </span>
               )}
-              <div data-evo-guide-target="ano-selector" className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] border border-[#0284c7] dark:border-sky-600 rounded px-1.5 py-0.5">
+              <div data-evo-guide-target="ano-selector" className="flex items-center space-x-1 bg-white dark:bg-[#222733] border border-[#0284c7] dark:border-sky-600 rounded px-1.5 py-0.5">
                 <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400 shrink-0" />
                 <button
                   type="button"
                   onClick={() => setAno(a => a - 1)}
-                  className="p-0.5 hover:bg-sky-100 dark:hover:bg-[#14304d] rounded text-foreground cursor-pointer"
+                  className="p-0.5 hover:bg-sky-100 dark:hover:bg-[#153a52] rounded text-foreground cursor-pointer"
                   title="Exercício Anterior"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -2743,7 +2907,7 @@ export default function CommandCenter({
                   type="button"
                   onClick={() => setAno(a => (a < anoAtual ? a + 1 : a))}
                   disabled={ano >= anoAtual}
-                  className={`p-0.5 rounded ${ano >= anoAtual ? 'opacity-20 cursor-not-allowed text-muted-foreground' : 'hover:bg-sky-100 dark:hover:bg-[#14304d] text-foreground cursor-pointer'}`}
+                  className={`p-0.5 rounded ${ano >= anoAtual ? 'opacity-20 cursor-not-allowed text-muted-foreground' : 'hover:bg-sky-100 dark:hover:bg-[#153a52] text-foreground cursor-pointer'}`}
                   title="Exercício Seguinte"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -2755,7 +2919,7 @@ export default function CommandCenter({
                   type="button"
                   data-evo-guide-target="periodo-ano-todo"
                   onClick={selecionarAnoCompleto}
-                  className="px-2 py-1 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#1a2d42] text-foreground border border-slate-300 dark:border-[#253a52] cursor-pointer font-semibold"
+                  className="px-2 py-1 rounded bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground border border-slate-300 dark:border-[#313b4c] cursor-pointer font-semibold"
                 >
                   Ano Todo
                 </button>
@@ -2764,7 +2928,7 @@ export default function CommandCenter({
                     type="button"
                     data-evo-guide-target="periodo-mes-atual"
                     onClick={selecionarMesAtual}
-                    className="px-2 py-1 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#1a2d42] text-foreground border border-slate-300 dark:border-[#253a52] cursor-pointer font-semibold"
+                    className="px-2 py-1 rounded bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground border border-slate-300 dark:border-[#313b4c] cursor-pointer font-semibold"
                   >
                     Mês Atual
                   </button>
@@ -2772,7 +2936,7 @@ export default function CommandCenter({
                 <button
                   type="button"
                   onClick={desmarcarTodosMeses}
-                  className="px-2 py-1 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#1a2d42] text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-[#253a52] cursor-pointer"
+                  className="px-2 py-1 rounded bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-[#313b4c] cursor-pointer"
                 >
                   Limpar Meses
                 </button>
@@ -2782,7 +2946,7 @@ export default function CommandCenter({
                 type="button"
                 onClick={() => carregarMatriz(ano, tipoOperacao)}
                 disabled={carregandoMatriz}
-                className="p-1.5 text-slate-700 dark:text-slate-200 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#1a2d42] border border-slate-300 dark:border-[#253a52] transition cursor-pointer"
+                className="p-1.5 text-slate-700 dark:text-slate-200 rounded bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] transition cursor-pointer"
                 title={`Atualizar matriz de ${tipoOperacao}`}
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${carregandoMatriz ? 'animate-spin text-[#0284c7] dark:text-sky-400' : ''}`} />
@@ -2795,13 +2959,13 @@ export default function CommandCenter({
               onClick={() => assistenteAberto && setPassoAssistente(4)}
               className={`relative flex items-center space-x-2 px-2 py-1 rounded border transition ${
                 assistenteAberto && passoAssistente === 4
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               {assistenteAberto && (
                 <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                  passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                  passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                 }`}>
                   ④ Iniciar
                 </span>
@@ -2812,7 +2976,7 @@ export default function CommandCenter({
                   type="button"
                   data-evo-guide-target="btn-opcoes"
                   onClick={e => { e.stopPropagation(); setOpcoesAvancadasAbertas(v => !v); }}
-                  className="px-2 py-1.5 rounded bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#1a2d42] border border-slate-300 dark:border-[#253a52] text-[11px] font-mono font-semibold text-foreground flex items-center space-x-1 cursor-pointer"
+                  className="px-2 py-1.5 rounded bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[11px] font-mono font-semibold text-foreground flex items-center space-x-1 cursor-pointer"
                   title="Opções avançadas de extração"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
@@ -2823,16 +2987,16 @@ export default function CommandCenter({
                 {opcoesAvancadasAbertas && (
                   <div
                     onClick={e => e.stopPropagation()}
-                    className="absolute right-0 mt-1.5 w-72 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-md shadow-2xl p-3 z-50 space-y-2.5 text-xs font-mono"
+                    className="absolute right-0 mt-1.5 w-72 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-md shadow-2xl p-3 z-50 space-y-2.5 text-xs font-mono"
                   >
-                    <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#222f3e] pb-1.5">
+                    <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#313b4c] pb-1.5">
                       <span className="font-bold text-foreground uppercase text-[10px] tracking-wider">Opções Avançadas</span>
                       <button type="button" onClick={() => setOpcoesAvancadasAbertas(false)} className="text-slate-500 hover:text-foreground cursor-pointer">
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
 
-                    <label className="flex items-start space-x-2 cursor-pointer p-1.5 rounded bg-slate-50 dark:bg-[#101c2b] border border-slate-200 dark:border-[#1e344f]">
+                    <label className="flex items-start space-x-2 cursor-pointer p-1.5 rounded bg-slate-50 dark:bg-[#1b2029] border border-slate-200 dark:border-[#313b4c]">
                       <input
                         type="checkbox"
                         checked={reimportarTudo}
@@ -2845,7 +3009,7 @@ export default function CommandCenter({
                       </div>
                     </label>
 
-                    <label className="flex items-start space-x-2 cursor-pointer p-1.5 rounded bg-slate-50 dark:bg-[#101c2b] border border-slate-200 dark:border-[#1e344f]">
+                    <label className="flex items-start space-x-2 cursor-pointer p-1.5 rounded bg-slate-50 dark:bg-[#1b2029] border border-slate-200 dark:border-[#313b4c]">
                       <input
                         type="checkbox"
                         checked={gerarXmlLegado}
@@ -2862,7 +3026,7 @@ export default function CommandCenter({
                       </div>
                     </label>
 
-                    <div className="flex items-start space-x-1.5 p-2 rounded bg-slate-100 dark:bg-[#132233] text-[10px] text-slate-700 dark:text-slate-300 leading-snug">
+                    <div className="flex items-start space-x-1.5 p-2 rounded bg-slate-100 dark:bg-[#293140] text-[10px] text-slate-700 dark:text-slate-300 leading-snug">
                       <Info className="w-3.5 h-3.5 text-[#0284c7] shrink-0 mt-0.5" />
                       <span>
                         {motorSource === 'cloud'
@@ -2878,7 +3042,7 @@ export default function CommandCenter({
                           limparHistoricoEstados();
                           setOpcoesAvancadasAbertas(false);
                         }}
-                        className="w-full py-1.5 px-2 rounded bg-slate-100 dark:bg-[#132233] hover:bg-slate-200 dark:hover:bg-[#1c2e40] border border-slate-300 dark:border-[#253a52] text-[10.5px] font-semibold text-foreground cursor-pointer"
+                        className="w-full py-1.5 px-2 rounded bg-slate-100 dark:bg-[#293140] hover:bg-slate-200 dark:hover:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[10.5px] font-semibold text-foreground cursor-pointer"
                       >
                         Limpar Histórico de Estados
                       </button>
@@ -2915,7 +3079,7 @@ export default function CommandCenter({
                   title={isReadOnlyUser ? 'Utilizador em Modo Só Leitura — execuções bloqueadas' : undefined}
                   className={`flex items-center space-x-1.5 px-3 py-1.5 rounded font-mono text-xs font-bold uppercase tracking-wider shadow-xs transition ${
                     isReadOnlyUser || selectedIds.size === 0 || meses.size === 0
-                      ? 'bg-slate-200 dark:bg-[#182838] text-slate-500 cursor-not-allowed'
+                      ? 'bg-slate-200 dark:bg-[#293140] text-slate-500 cursor-not-allowed'
                       : reimportarTudo
                         ? 'bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
                         : tipoOperacao === 'vendas'
@@ -2930,19 +3094,146 @@ export default function CommandCenter({
             </div>
           </div>
 
+          {/* Barra de Multi-Filtros Combináveis, Estado Ativo/Inativo e Ações de Lote */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-border bg-white dark:bg-[#222733] shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {/* Filtro Ativas / Inativas / Todas */}
+              <div className="inline-flex items-center rounded border border-[#c2cfde] dark:border-[#313b4c] bg-[#eef2f6] dark:bg-[#15181f] p-0.5 text-[10.5px] font-mono">
+                {(
+                  [
+                    { id: 'ativas', label: `Ativas (${contagensEstadoAtivo.ativas})` },
+                    { id: 'inativas', label: `Inativas (${contagensEstadoAtivo.inativas})` },
+                    { id: 'todas', label: `Todas (${contagensEstadoAtivo.todas})` },
+                  ] as const
+                ).map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setFiltroAtivo(opt.id)}
+                    className={`px-2 py-0.5 rounded font-semibold transition cursor-pointer ${
+                      filtroAtivo === opt.id
+                        ? 'bg-[#0284c7] text-white shadow-2xs'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#293140]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <span className="h-4 w-px bg-[#c2cfde] dark:bg-[#313b4c]" />
+
+              {/* Multi-filtros combináveis */}
+              {(
+                [
+                  { id: 'com_dados', label: 'Com Dados' },
+                  { id: 'sem_dados', label: 'Sem Dados' },
+                  { id: 'incompletos', label: 'Incompletos' },
+                  { id: 'com_erro', label: 'Com Erro' },
+                  { id: 'sem_credenciais', label: 'Sem Credenciais' },
+                  { id: 'com_2fa', label: 'SMS 2FA' },
+                  { id: 'selecionadas', label: 'Selecionadas' },
+                ] as const
+              ).map(pill => {
+                const active = filtrosRapidos.has(pill.id);
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => toggleFiltroRapido(pill.id)}
+                    title="Filtro combinável — clique para ativar ou combinar com outros"
+                    className={`px-2 py-0.5 rounded border text-[10.5px] font-mono font-semibold transition cursor-pointer ${
+                      active
+                        ? 'bg-sky-50 dark:bg-[#102d40] border-[#0284c7] dark:border-sky-500 text-[#0369a1] dark:text-sky-200'
+                        : 'bg-white dark:bg-[#1b2029] border-[#c2cfde] dark:border-[#313b4c] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#293140]'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+
+              {(filtroAtivo !== 'ativas' || filtrosRapidos.size > 0 || Boolean(nifFiltroEmpresa) || Boolean(pesquisaTabela.trim())) && (
+                <button
+                  type="button"
+                  onClick={limparTodosFiltrosTabela}
+                  className="px-2 py-0.5 rounded border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-[#3b191f] text-rose-800 dark:text-rose-200 text-[10.5px] font-mono font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                  <span>Limpar filtros</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {undoToast && (
+                <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded border border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-[#102e26] text-emerald-900 dark:text-emerald-200 text-[10.5px] font-mono font-semibold">
+                  <span>{undoToast.mensagem}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fakeEnts: Entidade[] = undoToast.items.map(it => ({
+                        id: it.nif,
+                        nif: it.nif,
+                        pb_id: it.pb_id,
+                        nomecli: it.nif,
+                      }));
+                      void alterarEstadoAtivoEntidades(fakeEnts, undoToast.ativoAnterior, true);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
+                  >
+                    Desfazer
+                  </button>
+                </div>
+              )}
+
+              {!isReadOnlyUser && entidadesSelecionadasAtivas.length > 0 && (
+                <button
+                  type="button"
+                  disabled={alterandoEstadoAtivo}
+                  onClick={() => void alterarEstadoAtivoEntidades(entidadesSelecionadasAtivas, false)}
+                  title="Desativar as entidades selecionadas (ficam ocultas e sincronizadas com o Gestor)"
+                  className="px-2.5 py-0.5 rounded border border-slate-300 dark:border-[#313b4c] bg-slate-100 dark:bg-[#1b2029] hover:bg-rose-50 dark:hover:bg-[#3b191f] hover:border-rose-400 text-slate-800 dark:text-slate-200 hover:text-rose-800 dark:hover:text-rose-200 text-[10.5px] font-mono font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <PowerOff className="w-3 h-3" />
+                  <span>Desativar ({entidadesSelecionadasAtivas.length})</span>
+                </button>
+              )}
+
+              {!isReadOnlyUser && entidadesSelecionadasInativas.length > 0 && (
+                <button
+                  type="button"
+                  disabled={alterandoEstadoAtivo}
+                  onClick={() => void alterarEstadoAtivoEntidades(entidadesSelecionadasInativas, true)}
+                  title="Reativar as entidades selecionadas (ficam ativas no Importador e no Gestor)"
+                  className="px-2.5 py-0.5 rounded border border-emerald-500 dark:border-emerald-700 bg-emerald-50 dark:bg-[#102e26] hover:bg-emerald-100 dark:hover:bg-[#153d32] text-emerald-900 dark:text-emerald-200 text-[10.5px] font-mono font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Power className="w-3 h-3" />
+                  <span>Ativar ({entidadesSelecionadasInativas.length})</span>
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* A Grande Matriz Anual (100% da largura) */}
           <div className="flex-1 overflow-hidden rounded-md border border-border shadow-xs flex flex-col min-h-0 bg-card text-card-foreground">
             
             {/* Tabela de Matriz com Rolagem Interna Segura e Fundo Sólido */}
             <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto bg-card">
             <table className="w-full text-xs text-left whitespace-nowrap bg-card border-collapse">
-              <thead className="bg-slate-200 dark:bg-[#0c1724] text-slate-800 dark:text-slate-100 font-semibold sticky top-0 z-20 shadow-xs border-b border-slate-300 dark:border-[#1e2f42] select-none">
+              <thead className="bg-slate-200 dark:bg-[#1c212c] text-slate-800 dark:text-slate-100 font-semibold sticky top-0 z-20 shadow-xs border-b border-slate-300 dark:border-[#313b4c] select-none">
                 <tr>
                   <th className="py-2 px-1.5 w-7 min-w-[28px] text-center">
                     <input 
                       type="checkbox" 
                       onChange={toggleSelectAll}
-                      checked={entidadesFiltradasEOrdenadas.length > 0 && selectedIds.size === entidadesFiltradasEOrdenadas.length}
+                      checked={(() => {
+                        const elegiveis =
+                          filtroAtivo === 'inativas'
+                            ? entidadesFiltradasEOrdenadas
+                            : entidadesFiltradasEOrdenadas.filter(e => e.ativo !== false);
+                        return elegiveis.length > 0 && elegiveis.every(e => selectedIds.has(e.id));
+                      })()}
                       className="w-3.5 h-3.5 rounded border border-slate-300 dark:border-slate-600 bg-card text-primary focus:ring-0 cursor-pointer accent-primary"
                     />
                   </th>
@@ -2978,8 +3269,8 @@ export default function CommandCenter({
                         key={m.num} 
                         className={`py-1.5 px-0.5 w-9 min-w-[36px] text-center text-[10px] font-mono uppercase tracking-[0.12em] select-none transition-all relative ${
                           isSelected
-                            ? 'bg-sky-100 dark:bg-[#0c2640] text-[#0284c7] dark:text-sky-300 font-bold border-x border-sky-300 dark:border-sky-600 shadow-2xs'
-                            : 'text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-300 dark:hover:bg-[#132233]'
+                            ? 'bg-sky-100 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 font-bold border-x border-sky-300 dark:border-sky-600 shadow-2xs'
+                            : 'text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-300 dark:hover:bg-[#293140]'
                         } ${isFuturo ? 'opacity-50' : ''}`}
                         title={isFuturo ? 'Mês futuro' : `Mês de ${m.full}${isSelected ? ' (Selecionado para sincronização)' : ''}`}
                       >
@@ -2995,7 +3286,7 @@ export default function CommandCenter({
                             className={`px-1 py-0.5 rounded transition cursor-pointer flex items-center space-x-0.5 ${
                               isSelected
                                 ? 'bg-[#0284c7] text-white font-bold shadow-2xs'
-                                : 'hover:bg-slate-300/70 dark:hover:bg-[#1a2d42] text-foreground'
+                                : 'hover:bg-slate-300/70 dark:hover:bg-[#293140] text-foreground'
                             }`}
                             title={isFuturo ? 'Mês futuro' : `Clique para ${isSelected ? 'desmarcar' : 'marcar'} ${m.full}`}
                           >
@@ -3021,7 +3312,7 @@ export default function CommandCenter({
 
                   <th 
                     onClick={() => handleSort('total')}
-                    className="py-2 px-1 w-12 min-w-[44px] text-right text-[10px] font-mono font-bold uppercase tracking-[0.12em] bg-slate-300 dark:bg-[#0f1d2e] hover:bg-slate-300 text-slate-800 dark:text-slate-100 border-x border-slate-300 dark:border-border/60 cursor-pointer select-none transition-colors"
+                    className="py-2 px-1 w-12 min-w-[44px] text-right text-[10px] font-mono font-bold uppercase tracking-[0.12em] bg-slate-300 dark:bg-[#1b2029] hover:bg-slate-300 text-slate-800 dark:text-slate-100 border-x border-slate-300 dark:border-border/60 cursor-pointer select-none transition-colors"
                     title="Ordenar pelo Total Anual"
                   >
                     <div className="flex items-center justify-end space-x-1">
@@ -3031,7 +3322,7 @@ export default function CommandCenter({
                   </th>
                   <th 
                     onClick={() => handleSort('status')}
-                    className="py-2 pr-3 pl-2 w-52 lg:w-64 min-w-[180px] lg:min-w-[220px] text-right text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 hover:text-foreground dark:hover:text-white hover:bg-slate-300 dark:hover:bg-[#132233] cursor-pointer select-none transition-colors"
+                    className="py-2 pr-3 pl-2 w-52 lg:w-64 min-w-[180px] lg:min-w-[220px] text-right text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 hover:text-foreground dark:hover:text-white hover:bg-slate-300 dark:hover:bg-[#293140] cursor-pointer select-none transition-colors"
                     title="Ordenar por Estado"
                   >
                     <div className="flex items-center justify-end space-x-1">
@@ -3041,7 +3332,7 @@ export default function CommandCenter({
                   </th>
                   <th
                     onClick={() => handleSort('ultima_execucao')}
-                    className="py-2 px-2 w-[124px] min-w-[116px] text-center text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 hover:text-foreground dark:hover:text-white hover:bg-slate-300 dark:hover:bg-[#132233] cursor-pointer select-none transition-colors whitespace-nowrap"
+                    className="py-2 px-2 w-[124px] min-w-[116px] text-center text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 hover:text-foreground dark:hover:text-white hover:bg-slate-300 dark:hover:bg-[#293140] cursor-pointer select-none transition-colors whitespace-nowrap"
                     title="Ordenar pela Data/Hora da Última Execução (manual ou segundo plano)"
                   >
                     <div className="flex items-center justify-center space-x-1">
@@ -3049,7 +3340,7 @@ export default function CommandCenter({
                       {renderSortIcon('ultima_execucao')}
                     </div>
                   </th>
-                  <th className="py-2 px-2.5 w-[124px] min-w-[124px] text-center text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 whitespace-nowrap lg:sticky lg:right-0 lg:z-30 bg-slate-200 dark:bg-[#0c1724] lg:shadow-[-3px_0_5px_-1px_rgba(0,0,0,0.12)]">
+                  <th className="py-2 px-2.5 w-[148px] min-w-[148px] text-center text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-slate-200 whitespace-nowrap lg:sticky lg:right-0 lg:z-30 bg-slate-200 dark:bg-[#1c212c] lg:shadow-[-3px_0_5px_-1px_rgba(0,0,0,0.12)]">
                     Ações
                   </th>
                 </tr>
@@ -3061,18 +3352,22 @@ export default function CommandCenter({
                   const totalAno = dadosEmpresa ? dadosEmpresa.total_docs_ano : 0;
                   const statusInfo = getEntityStatusInfo(ent);
                   const isPartial = statusInfo.type === 'partial';
+                  const isInativa = ent.ativo === false;
 
                   return (
                     <tr 
                       key={ent.id} 
+                      onMouseEnter={() => bulkSelection.handleDragEnter(ent.id)}
                       className={`transition-colors text-[11px] select-none cursor-pointer text-foreground ${
                         selectedIds.has(ent.id) 
-                          ? 'bg-sky-50/90 dark:bg-sky-400/[0.07] !border-y !border-sky-300/50 dark:!border-sky-500/30 font-medium' 
+                          ? 'bg-sky-50 dark:bg-[#19283a] !border-y !border-sky-300 dark:!border-sky-700 font-medium' 
                           : activeJobs[ent.id] 
-                            ? 'bg-primary/10' 
-                            : 'hover:bg-slate-100/60 dark:hover:bg-[#132233]'
+                            ? 'bg-sky-50 dark:bg-[#1b2029]' 
+                            : isInativa
+                              ? 'bg-slate-50 dark:bg-[#1b1f28] opacity-80 hover:bg-slate-100 dark:hover:bg-[#293140]'
+                              : 'hover:bg-slate-100 dark:hover:bg-[#293140]'
                       }`}
-                      onClick={() => toggleEntity(ent.id)}
+                      onClick={(e) => bulkSelection.handleItemClick(ent.id, e)}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         setContextMenu({
@@ -3083,11 +3378,16 @@ export default function CommandCenter({
                         });
                       }}
                     >
-                      <td className="py-2 px-2 text-center">
+                      <td
+                        className="py-2 px-2 text-center"
+                        onMouseDown={(e) => bulkSelection.handleDragStart(ent.id, e)}
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <input 
                           type="checkbox" 
                           checked={selectedIds.has(ent.id)}
                           onChange={() => {}} 
+                          onClick={(e) => bulkSelection.handleItemClick(ent.id, e)}
                           className="w-3.5 h-3.5 rounded border border-slate-300 dark:border-slate-600 bg-card text-primary focus:ring-0 cursor-pointer accent-primary"
                         />
                       </td>
@@ -3107,15 +3407,23 @@ export default function CommandCenter({
                       <td className="py-2 px-2 text-foreground font-medium w-40 max-w-[160px]">
                         <div className="flex items-center justify-between group/empresa">
                           <span 
-                            className="truncate block tracking-wide flex-1 mr-1" 
+                            className={`truncate block tracking-wide flex-1 mr-1 ${isInativa ? 'line-through text-slate-500 dark:text-slate-400' : ''}`} 
                             title={modoPrivacidade ? mascararTexto(ent.nomecli) : ent.nomecli}
                           >
                             {modoPrivacidade ? mascararTexto(ent.nomecli) : ent.nomecli}
                           </span>
+                          {isInativa && (
+                            <span
+                              title="Entidade desativada"
+                              className="inline-flex items-center shrink-0 mr-1 px-1.5 py-0.5 rounded bg-slate-200 dark:bg-[#1b2029] text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-[#313b4c] text-[9px] font-mono font-bold"
+                            >
+                              Inativa
+                            </span>
+                          )}
                           {ent.tem_credenciais_at === false && (
                             <span
                               title="Sem credenciais AT configuradas no Gestor de Entidades"
-                              className="inline-flex items-center shrink-0 mr-1 px-1 py-0.5 rounded bg-amber-100 dark:bg-[#241a08] text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                              className="inline-flex items-center shrink-0 mr-1 px-1 py-0.5 rounded bg-amber-100 dark:bg-[#352811] text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
                             >
                               <Key className="w-2.5 h-2.5" />
                             </span>
@@ -3123,7 +3431,7 @@ export default function CommandCenter({
                           {nifReal && entidades2fa[nifReal]?.estado === 'sms_autorizado' && (
                             <span
                               title="Ponte SMS 2FA autorizada para esta entidade"
-                              className="inline-flex items-center gap-0.5 shrink-0 mr-1 px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] text-emerald-800 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700 text-[9px] font-mono font-bold"
+                              className="inline-flex items-center gap-0.5 shrink-0 mr-1 px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] text-emerald-800 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700 text-[9px] font-mono font-bold"
                             >
                               <ShieldCheck className="w-2.5 h-2.5" />
                               <span>SMS</span>
@@ -3225,7 +3533,7 @@ export default function CommandCenter({
                           <td className={`py-1.5 px-1.5 text-right font-mono font-bold text-xs border-x border-slate-200 dark:border-border/40 ${
                             selectedIds.has(ent.id)
                               ? 'bg-sky-50/90 dark:bg-sky-950/40 !border-y !border-sky-300/50 dark:!border-sky-500/30'
-                              : 'bg-slate-100/30 dark:bg-[#0f1d2e]/40'
+                              : 'bg-slate-100/30 dark:bg-[#1b2029]/40'
                           }`}>
                             {totalAno > 0 ? (
                               <button
@@ -3327,7 +3635,7 @@ export default function CommandCenter({
                         {statusInfo.type === 'queued' && (
                           <div className="flex items-center justify-end space-x-1.5 text-left">
                             <span
-                              className="inline-flex items-center px-2 py-0.5 rounded text-[9.5px] font-mono border bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-800 shadow-2xs font-semibold"
+                              className="inline-flex items-center px-2 py-0.5 rounded text-[9.5px] font-mono border bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border-sky-300 dark:border-sky-800 shadow-2xs font-semibold"
                               title={statusInfo.detail}
                             >
                               <Clock className="w-2.5 h-2.5 mr-1 shrink-0" />
@@ -3336,7 +3644,7 @@ export default function CommandCenter({
                             <button
                               type="button"
                               onClick={(e) => handleRemoverDaFila(ent.id, e)}
-                              className="p-0.5 rounded bg-slate-100 dark:bg-[#132233] hover:bg-rose-50 dark:hover:bg-[#2a1219] text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-300 dark:border-[#222f3e] cursor-pointer shrink-0"
+                              className="p-0.5 rounded bg-slate-100 dark:bg-[#293140] hover:bg-rose-50 dark:hover:bg-[#3b191f] text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-300 dark:border-[#313b4c] cursor-pointer shrink-0"
                               title="Remover esta empresa da fila deste lote"
                             >
                               <X className="w-2.5 h-2.5" />
@@ -3432,7 +3740,7 @@ export default function CommandCenter({
                         {statusInfo.type === 'blocked_2fa' && (
                           <div className="flex flex-wrap items-center justify-end gap-1 text-left">
                             <span
-                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-mono border bg-amber-50 dark:bg-[#231a08] text-amber-900 dark:text-amber-300 border-amber-400 dark:border-amber-700 shadow-2xs font-bold cursor-help whitespace-normal"
+                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-mono border bg-amber-50 dark:bg-[#352811] text-amber-900 dark:text-amber-300 border-amber-400 dark:border-amber-700 shadow-2xs font-bold cursor-help whitespace-normal"
                               title={`2FA Bloqueado (Proteção Cliente):\n${statusInfo.detail}`}
                             >
                               <Lock className="w-2.5 h-2.5 mr-1 shrink-0" />
@@ -3441,7 +3749,7 @@ export default function CommandCenter({
                             <button
                               type="button"
                               onClick={(e) => handleAcao2fa(nifReal, 'autorizar_sms', ent.id, e)}
-                              className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#091e1a] hover:bg-emerald-100 dark:hover:bg-[#0f3028] text-emerald-800 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700 text-[9px] font-mono font-semibold cursor-pointer shrink-0"
+                              className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#102e26] hover:bg-emerald-100 dark:hover:bg-[#153d32] text-emerald-800 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700 text-[9px] font-mono font-semibold cursor-pointer shrink-0"
                               title="Autorizar uso da Ponte SMS 2FA para esta entidade"
                             >
                               Autorizar SMS
@@ -3449,7 +3757,7 @@ export default function CommandCenter({
                             <button
                               type="button"
                               onClick={(e) => handleAcao2fa(nifReal, 'limpar', ent.id, e)}
-                              className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#132233] hover:bg-slate-200 dark:hover:bg-[#1c314a] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-[#222f3e] text-[9px] font-mono font-semibold flex items-center gap-0.5 cursor-pointer shrink-0"
+                              className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#293140] hover:bg-slate-200 dark:hover:bg-[#293140] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-[#313b4c] text-[9px] font-mono font-semibold flex items-center gap-0.5 cursor-pointer shrink-0"
                               title="Limpar bloqueio e reavaliar na próxima sincronização"
                             >
                               <RotateCcw className="w-2.5 h-2.5" />
@@ -3557,7 +3865,7 @@ export default function CommandCenter({
 
                         {statusInfo.type === 'info' && (
                           <span
-                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-mono border bg-slate-100 dark:bg-[#132233] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#222f3e]"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-mono border bg-slate-100 dark:bg-[#293140] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#313b4c]"
                             title={statusInfo.detail}
                           >
                             <span>{statusInfo.label}</span>
@@ -3597,28 +3905,30 @@ export default function CommandCenter({
                         onClick={(e) => e.stopPropagation()}
                         className={`py-1.5 px-2 text-center whitespace-nowrap lg:sticky lg:right-0 lg:z-10 lg:shadow-[-3px_0_5px_-1px_rgba(0,0,0,0.08)] ${
                           selectedIds.has(ent.id)
-                            ? 'bg-sky-50 dark:bg-[#0c1b2c] !border-y !border-sky-300/50 dark:!border-sky-500/30'
+                            ? 'bg-sky-50 dark:bg-[#19283a] !border-y !border-sky-300 dark:!border-sky-700'
                             : activeJobs[ent.id]
-                              ? 'bg-sky-50 dark:bg-[#0f2030]'
+                              ? 'bg-sky-50 dark:bg-[#1b2029]'
                               : 'bg-card'
                         }`}
                       >
-                        <div className="inline-grid grid-cols-4 gap-1 items-center justify-items-center w-[108px]">
+                        <div className="inline-grid grid-cols-5 gap-1 items-center justify-items-center w-[134px]">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               iniciarExtracaoParaEntidade(ent);
                             }}
-                            disabled={statusInfo.type === 'active' || isReadOnlyUser || ent.pode_executar_download === false}
+                            disabled={isInativa || statusInfo.type === 'active' || isReadOnlyUser || ent.pode_executar_download === false}
                             title={
-                              isReadOnlyUser
+                              isInativa
+                                ? 'Entidade desativada — ative-a primeiro para sincronizar'
+                                : isReadOnlyUser
                                 ? 'Modo Só Leitura — execuções bloqueadas'
                                 : ent.pode_executar_download === false
                                 ? 'Empresa fora da sua carteira de execução'
                                 : `Extrair faturas desta empresa (${ent.nomecli || nifReal})`
                             }
-                            className="w-6 h-6 inline-flex items-center justify-center rounded bg-[#0284c7] text-white hover:bg-[#0369a1] disabled:opacity-50 cursor-pointer"
+                            className="w-6 h-6 inline-flex items-center justify-center rounded bg-[#0284c7] text-white hover:bg-[#0369a1] disabled:opacity-40 cursor-pointer"
                           >
                             {statusInfo.type === 'active' ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
@@ -3642,8 +3952,8 @@ export default function CommandCenter({
                             }
                             className={`w-6 h-6 inline-flex items-center justify-center rounded border disabled:opacity-50 cursor-pointer ${
                               nifReal && senhasInvalidas[nifReal]
-                                ? 'bg-rose-50 dark:bg-[#240e14] border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
-                                : 'bg-slate-100 dark:bg-[#16273b] border-slate-300 dark:border-[#2a405a] text-slate-700 dark:text-slate-200 hover:border-[#0284c7]'
+                                ? 'bg-rose-50 dark:bg-[#3b191f] border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
+                                : 'bg-slate-100 dark:bg-[#293140] border-slate-300 dark:border-[#313b4c] text-slate-700 dark:text-slate-200 hover:border-[#0284c7]'
                             }`}
                           >
                             {loginEmCurso === nifReal ? (
@@ -3661,7 +3971,7 @@ export default function CommandCenter({
                                   onNavegarParaDados?.(nifReal, ano, undefined, tipoOperacao);
                                 }}
                                 title={`Abrir faturas desta empresa no separador Dados (${ano})`}
-                                className="w-6 h-6 inline-flex items-center justify-center rounded bg-slate-100 dark:bg-[#16273b] border border-slate-300 dark:border-[#2a405a] text-[#0284c7] dark:text-sky-400 cursor-pointer"
+                                className="w-6 h-6 inline-flex items-center justify-center rounded bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-[#0284c7] dark:text-sky-400 cursor-pointer"
                               >
                                 <FolderOpen className="w-3 h-3" />
                               </button>
@@ -3672,7 +3982,7 @@ export default function CommandCenter({
                                   abrirModalLimpeza(ent, ano);
                                 }}
                                 title={`Limpar dados de ${ent.nomecli} (${ano} ou meses)...`}
-                                className="w-6 h-6 inline-flex items-center justify-center rounded bg-rose-50 dark:bg-[#240e14] border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
+                                className="w-6 h-6 inline-flex items-center justify-center rounded bg-rose-50 dark:bg-[#3b191f] border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
                               >
                                 <Trash2 className="w-3 h-3" />
                               </button>
@@ -3683,6 +3993,28 @@ export default function CommandCenter({
                               <span className="w-6 h-6 inline-block" aria-hidden="true" />
                             </>
                           )}
+                          <button
+                            type="button"
+                            disabled={isReadOnlyUser || alterandoEstadoAtivo}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void alterarEstadoAtivoEntidades([ent], isInativa);
+                            }}
+                            title={
+                              isReadOnlyUser
+                                ? 'Modo Só Leitura'
+                                : isInativa
+                                  ? `Reativar ${ent.nomecli || nifReal} (sincroniza com Gestor de Entidades)`
+                                  : `Desativar ${ent.nomecli || nifReal} rapidamente (sincroniza com Gestor de Entidades)`
+                            }
+                            className={`w-6 h-6 inline-flex items-center justify-center rounded border disabled:opacity-40 cursor-pointer transition-colors ${
+                              isInativa
+                                ? 'bg-emerald-50 dark:bg-[#102e26] border-emerald-400 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
+                                : 'bg-slate-100 dark:bg-[#293140] border-slate-300 dark:border-[#313b4c] text-slate-600 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-[#3b191f] hover:border-rose-400 hover:text-rose-700 dark:hover:text-rose-300'
+                            }`}
+                          >
+                            {isInativa ? <Power className="w-3 h-3" /> : <PowerOff className="w-3 h-3" />}
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -3700,7 +4032,7 @@ export default function CommandCenter({
           </div>
 
           {/* Rodapé Resumo da Matriz (estilo evoGex.com de alta performance) */}
-          <div className="sticky bottom-0 z-20 bg-slate-100 dark:bg-[#07121c] text-foreground font-mono text-xs border-t-2 border-border shadow-lg select-none px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="sticky bottom-0 z-20 bg-slate-100 dark:bg-[#15181f] text-foreground font-mono text-xs border-t-2 border-border shadow-lg select-none px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center space-x-3 text-muted-foreground text-[11px]">
               <span className="font-semibold text-foreground">
                 Total de Empresas: {entidadesFiltradasEOrdenadas.length}
@@ -3835,14 +4167,14 @@ export default function CommandCenter({
       {/* Menu de Contexto para Ações Rápidas de Linha e Mês */}
       {contextMenu && (
         <div 
-          className="fixed z-50 min-w-[250px] bg-white dark:bg-[#0c1520] text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-[#222f3e] rounded-lg shadow-2xl py-1 text-xs font-mono animate-in fade-in zoom-in-95 duration-100"
+          className="fixed z-50 min-w-[250px] bg-white dark:bg-[#222733] text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-[#313b4c] rounded-lg shadow-2xl py-1 text-xs font-mono animate-in fade-in zoom-in-95 duration-100"
           style={{ 
             top: Math.min(contextMenu.y, window.innerHeight - 250), 
             left: Math.min(contextMenu.x, window.innerWidth - 270) 
           }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-1.5 border-b border-slate-200 dark:border-[#222f3e] text-[11px] font-semibold text-slate-900 dark:text-slate-100 truncate flex items-center justify-between bg-slate-100 dark:bg-[#111e2e]">
+          <div className="px-3 py-1.5 border-b border-slate-200 dark:border-[#313b4c] text-[11px] font-semibold text-slate-900 dark:text-slate-100 truncate flex items-center justify-between bg-slate-100 dark:bg-[#1b2029]">
             <span className="truncate max-w-[150px]">{contextMenu.entidade.nomecli}</span>
             <span className="text-[10px] text-slate-600 dark:text-slate-300 font-mono ml-2 shrink-0">{contextMenu.entidade.nif || contextMenu.entidade.nif_cc}</span>
           </div>
@@ -3864,7 +4196,7 @@ export default function CommandCenter({
                   });
                   setContextMenu(null);
                 }}
-                className="w-full text-left px-3 py-1.5 hover:bg-sky-50 dark:hover:bg-[#13263a] text-[#0284c7] dark:text-sky-300 font-semibold flex items-center space-x-2 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-1.5 hover:bg-sky-50 dark:hover:bg-[#153a52] text-[#0284c7] dark:text-sky-300 font-semibold flex items-center space-x-2 transition-colors cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5 shrink-0" />
                 <span>Importar {MESES_NOMES[(contextMenu.mes || 1) - 1]?.nome} pelo Portal Web</span>
@@ -3876,7 +4208,7 @@ export default function CommandCenter({
                   onNavegarParaDados?.((contextMenu.entidade.nif || contextMenu.entidade.nif_cc || '').trim(), ano, contextMenu.mes, tipoOperacao);
                   setContextMenu(null);
                 }}
-                className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#162436] text-slate-800 dark:text-slate-200 flex items-center space-x-2 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#293140] text-slate-800 dark:text-slate-200 flex items-center space-x-2 transition-colors cursor-pointer"
               >
                 <ArrowUpRight className="w-3.5 h-3.5 text-primary shrink-0" />
                 <span>Ver faturas de {MESES_NOMES[(contextMenu.mes || 1) - 1]?.nome} ({contextMenu.docs || 0})</span>
@@ -3888,7 +4220,7 @@ export default function CommandCenter({
                   abrirModalLimpeza(contextMenu.entidade, ano, contextMenu.mes);
                   setContextMenu(null);
                 }}
-                className="w-full text-left px-3 py-1.5 hover:bg-rose-50 dark:hover:bg-[#290f14] text-rose-700 dark:text-rose-300 flex items-center space-x-2 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-1.5 hover:bg-rose-50 dark:hover:bg-[#3b191f] text-rose-700 dark:text-rose-300 flex items-center space-x-2 transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5 shrink-0" />
                 <span>Limpar dados de {MESES_NOMES[(contextMenu.mes || 1) - 1]?.nome} {ano}</span>
@@ -3900,7 +4232,7 @@ export default function CommandCenter({
                   abrirModalLimpeza(contextMenu.entidade, ano, undefined);
                   setContextMenu(null);
                 }}
-                className="w-full text-left px-3 py-1.5 hover:bg-rose-50 dark:hover:bg-[#290f14] text-rose-700 dark:text-rose-300 flex items-center space-x-2 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-1.5 hover:bg-rose-50 dark:hover:bg-[#3b191f] text-rose-700 dark:text-rose-300 flex items-center space-x-2 transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5 shrink-0" />
                 <span>Limpar todo o ano de {ano}</span>
@@ -3914,7 +4246,7 @@ export default function CommandCenter({
                   iniciarExtracaoParaEntidade(contextMenu.entidade, { forcarScraper: true });
                   setContextMenu(null);
                 }}
-                className="w-full text-left px-3 py-1.5 hover:bg-sky-50 dark:hover:bg-[#13263a] text-[#0284c7] dark:text-sky-300 font-semibold flex items-center space-x-2 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-1.5 hover:bg-sky-50 dark:hover:bg-[#153a52] text-[#0284c7] dark:text-sky-300 font-semibold flex items-center space-x-2 transition-colors cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5 shrink-0" />
                 <span>Importar pelo Portal Web</span>
@@ -3926,7 +4258,7 @@ export default function CommandCenter({
                   onNavegarParaDados?.((contextMenu.entidade.nif || contextMenu.entidade.nif_cc || '').trim(), ano, undefined, tipoOperacao);
                   setContextMenu(null);
                 }}
-                className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#162436] text-slate-800 dark:text-slate-200 flex items-center space-x-2 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#293140] text-slate-800 dark:text-slate-200 flex items-center space-x-2 transition-colors cursor-pointer"
               >
                 <ArrowUpRight className="w-3.5 h-3.5 text-primary shrink-0" />
                 <span>Ver todas as faturas de {ano} ({contextMenu.totalAno || 0})</span>
@@ -3938,7 +4270,7 @@ export default function CommandCenter({
                   abrirModalLimpeza(contextMenu.entidade, ano, undefined);
                   setContextMenu(null);
                 }}
-                className="w-full text-left px-3 py-1.5 hover:bg-rose-50 dark:hover:bg-[#290f14] text-rose-700 dark:text-rose-300 flex items-center space-x-2 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-1.5 hover:bg-rose-50 dark:hover:bg-[#3b191f] text-rose-700 dark:text-rose-300 flex items-center space-x-2 transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5 shrink-0" />
                 <span>Limpar todo o ano de {ano}</span>
@@ -3947,6 +4279,30 @@ export default function CommandCenter({
           )}
 
           <div className="border-t border-border my-1" />
+
+          {!isReadOnlyUser && (
+            <button
+              type="button"
+              onClick={() => {
+                const alvo = contextMenu.entidade;
+                setContextMenu(null);
+                void alterarEstadoAtivoEntidades([alvo], alvo.ativo === false);
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#293140] text-slate-800 dark:text-slate-200 flex items-center space-x-2 transition-colors cursor-pointer"
+            >
+              {contextMenu.entidade.ativo === false ? (
+                <>
+                  <Power className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Reativar entidade no Importador e Gestor</span>
+                </>
+              ) : (
+                <>
+                  <PowerOff className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                  <span>Desativar entidade rapidamente</span>
+                </>
+              )}
+            </button>
+          )}
 
           <button
             type="button"

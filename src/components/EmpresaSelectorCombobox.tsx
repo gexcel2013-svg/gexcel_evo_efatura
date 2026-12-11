@@ -130,8 +130,8 @@ export function EmpresaSelectorCombobox({
         }}
         className={`w-full flex items-center justify-between space-x-2 rounded px-3 py-1.5 text-xs transition cursor-pointer shadow-2xs disabled:opacity-60 disabled:cursor-not-allowed ${
           value
-            ? 'bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] dark:border-sky-500 hover:bg-sky-100 dark:hover:bg-[#0f243a]'
-            : 'bg-white dark:bg-[#0c1520] hover:bg-slate-50 dark:hover:bg-[#152332] border border-[#d7e0ea] dark:border-[#222f3e]'
+            ? 'bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] dark:border-sky-500 hover:bg-sky-100 dark:hover:bg-[#102d40]'
+            : 'bg-white dark:bg-[#222733] hover:bg-slate-50 dark:hover:bg-[#293140] border border-[#d7e0ea] dark:border-[#313b4c]'
         }`}
         title={title}
       >
@@ -144,7 +144,7 @@ export function EmpresaSelectorCombobox({
           <div className="truncate flex items-center space-x-1.5 text-xs min-w-0">
             {value ? (
               <>
-                <span className="font-mono text-[#0284c7] dark:text-sky-400 font-bold bg-white dark:bg-[#07121c] px-1.5 py-0.5 rounded text-[11px] border border-sky-300 dark:border-sky-700 shrink-0">
+                <span className="font-mono text-[#0284c7] dark:text-sky-400 font-bold bg-white dark:bg-[#15181f] px-1.5 py-0.5 rounded text-[11px] border border-sky-300 dark:border-sky-700 shrink-0">
                   {modoPrivacidade ? '■■■■■■■■■' : value}
                 </span>
                 <span
@@ -173,7 +173,7 @@ export function EmpresaSelectorCombobox({
                 selecionarNif('');
               }}
               title="Limpar seleção (mostrar todas)"
-              className="p-0.5 rounded-full hover:bg-sky-200 dark:hover:bg-[#1a334d] text-slate-600 dark:text-slate-300 hover:text-foreground cursor-pointer transition"
+              className="p-0.5 rounded-full hover:bg-sky-200 dark:hover:bg-[#153a52] text-slate-600 dark:text-slate-300 hover:text-foreground cursor-pointer transition"
             >
               <X className="w-3 h-3" />
             </span>
@@ -188,10 +188,10 @@ export function EmpresaSelectorCombobox({
 
       {aberto && (
         <div
-          className={`absolute left-0 ${align === 'right' ? 'sm:left-auto sm:right-0' : ''} mt-1 ${dropdownClassName} max-w-[calc(100vw-1.5rem)] bg-white dark:bg-[#0c1520] border border-[#d7e0ea] dark:border-[#222f3e] rounded-md shadow-2xl z-50 overflow-hidden flex flex-col`}
+          className={`absolute left-0 ${align === 'right' ? 'sm:left-auto sm:right-0' : ''} mt-1 ${dropdownClassName} max-w-[calc(100vw-1.5rem)] bg-white dark:bg-[#222733] border border-[#d7e0ea] dark:border-[#313b4c] rounded-md shadow-2xl z-50 overflow-hidden flex flex-col`}
         >
           {/* Pesquisa Interna (filtra apenas a lista de sugestões; tabela só filtra ao selecionar) */}
-          <div className="p-2 border-b border-[#d7e0ea] dark:border-[#222f3e] bg-slate-50 dark:bg-[#101b28]">
+          <div className="p-2 border-b border-[#d7e0ea] dark:border-[#313b4c] bg-slate-50 dark:bg-[#1c212c]">
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-slate-500 dark:text-slate-400" />
               <input
@@ -201,7 +201,7 @@ export function EmpresaSelectorCombobox({
                 value={pesquisaInterna}
                 onChange={e => setPesquisaInterna(e.target.value)}
                 onKeyDown={handleKeyDown}
-                className="w-full pl-8 pr-7 py-1 bg-white dark:bg-[#07121c] border border-[#d7e0ea] dark:border-[#222f3e] rounded text-xs text-foreground placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0284c7] font-mono"
+                className="w-full pl-8 pr-7 py-1 bg-white dark:bg-[#15181f] border border-[#d7e0ea] dark:border-[#313b4c] rounded text-xs text-foreground placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0284c7] font-mono"
               />
               {pesquisaInterna && (
                 <button
@@ -217,29 +217,29 @@ export function EmpresaSelectorCombobox({
           </div>
 
           {/* Lista de Empresas */}
-          <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-[#162536]">
+          <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-[#313b4c]">
             {allowAll && (
               <button
                 type="button"
                 onClick={() => selecionarNif('')}
                 className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between transition cursor-pointer ${
                   !value
-                    ? 'bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 font-semibold border-l-2 border-[#0284c7]'
-                    : 'bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#142333] text-foreground'
+                    ? 'bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 font-semibold border-l-2 border-[#0284c7]'
+                    : 'bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground'
                 }`}
               >
                 <div className="flex items-center space-x-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500" />
                   <span>{allLabel}</span>
                 </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-200 dark:bg-[#1a2d42] text-slate-700 dark:text-slate-300">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-300">
                   {entidades.length}
                 </span>
               </button>
             )}
 
             {entidadesFiltradas.length === 0 ? (
-              <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400 font-mono bg-white dark:bg-[#0c1520]">
+              <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400 font-mono bg-white dark:bg-[#222733]">
                 Nenhuma empresa encontrada
               </div>
             ) : (
@@ -253,8 +253,8 @@ export function EmpresaSelectorCombobox({
                     onClick={() => selecionarNif(nifEnt)}
                     className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between transition cursor-pointer ${
                       isSelected
-                        ? 'bg-sky-50 dark:bg-[#0a1929] text-foreground font-semibold border-l-2 border-[#0284c7] dark:border-sky-400'
-                        : 'bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#142333] text-foreground'
+                        ? 'bg-sky-50 dark:bg-[#102d40] text-foreground font-semibold border-l-2 border-[#0284c7] dark:border-sky-400'
+                        : 'bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground'
                     }`}
                   >
                     <div className="flex flex-col min-w-0 pr-2">

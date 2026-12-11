@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { EmpresaSelectorCombobox } from './EmpresaSelectorCombobox';
 import { AssistenteImportacaoPanel } from './AssistenteImportacaoPanel';
+import { TableSearchInput } from './ui/TableSearchInput';
 import {
   isWindowsPath,
   obterResumoDestinosConfigurados,
@@ -329,9 +330,9 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
     }
   }, [filtroInicial]);
 
-  // Filtros de Pesquisa e Taxa
+  // Filtros de Pesquisa e Taxa (multi-seleção combinável)
   const [pesquisa, setPesquisa] = useState<string>("");
-  const [taxaFiltro, setTaxaFiltro] = useState<string>("");
+  const [taxasFiltro, setTaxasFiltro] = useState<Set<string>>(() => new Set());
 
   // Ordenação de Colunas
   const [sortCol, setSortCol] = useState<string>('data_emissao');
@@ -677,8 +678,10 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         ordenar_por: sortCol,
         ordem: sortDir,
       });
-      if (taxaFiltro !== "") {
-        params.append('taxa', taxaFiltro);
+      if (taxasFiltro.size === 1) {
+        params.append('taxa', Array.from(taxasFiltro)[0]);
+      } else if (taxasFiltro.size > 1) {
+        params.append('taxas', Array.from(taxasFiltro).join(','));
       }
 
       const res = await fetch(`http://127.0.0.1:8015/api/faturas/consultar?${params.toString()}`);
@@ -710,7 +713,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         setCarregando(false);
       }
     }
-  }, [tipoOperacao, nifSelecionado, dataInicio, dataFim, pesquisa, taxaFiltro, pagina, limite, sortCol, sortDir, onApiStatusChange]);
+  }, [tipoOperacao, nifSelecionado, dataInicio, dataFim, pesquisa, taxasFiltro, pagina, limite, sortCol, sortDir, onApiStatusChange]);
 
   useEffect(() => {
     executarConsulta();
@@ -1036,7 +1039,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         <select
           value={valorAtual}
           onChange={e => handleFiltroColunaChange(col.id, e.target.value)}
-          className="w-full text-[10px] font-mono bg-white dark:bg-[#101b28] border border-border dark:border-[#22364c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
+          className="w-full text-[10px] font-mono bg-white dark:bg-[#1c212c] border border-border dark:border-[#313b4c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
         >
           <option value="">Todos</option>
           <option value="FT">FT (Fatura)</option>
@@ -1053,7 +1056,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         <select
           value={valorAtual}
           onChange={e => handleFiltroColunaChange(col.id, e.target.value)}
-          className="w-full text-[10px] font-mono bg-white dark:bg-[#101b28] border border-border dark:border-[#22364c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
+          className="w-full text-[10px] font-mono bg-white dark:bg-[#1c212c] border border-border dark:border-[#313b4c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
         >
           <option value="">Todos</option>
           <option value="normal">Normal</option>
@@ -1067,7 +1070,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         <select
           value={valorAtual}
           onChange={e => handleFiltroColunaChange(col.id, e.target.value)}
-          className="w-full text-[10px] font-mono bg-white dark:bg-[#101b28] border border-border dark:border-[#22364c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
+          className="w-full text-[10px] font-mono bg-white dark:bg-[#1c212c] border border-border dark:border-[#313b4c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
         >
           <option value="">Todas</option>
           <option value="23">23%</option>
@@ -1083,7 +1086,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         <select
           value={valorAtual}
           onChange={e => handleFiltroColunaChange(col.id, e.target.value)}
-          className="w-full text-[10px] font-mono bg-white dark:bg-[#101b28] border border-border dark:border-[#22364c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
+          className="w-full text-[10px] font-mono bg-white dark:bg-[#1c212c] border border-border dark:border-[#313b4c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
         >
           <option value="">Todos</option>
           <option value="NOR">NOR</option>
@@ -1099,7 +1102,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         <select
           value={valorAtual}
           onChange={e => handleFiltroColunaChange(col.id, e.target.value)}
-          className="w-full text-[10px] font-mono bg-white dark:bg-[#101b28] border border-border dark:border-[#22364c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
+          className="w-full text-[10px] font-mono bg-white dark:bg-[#1c212c] border border-border dark:border-[#313b4c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
         >
           <option value="">Todos</option>
           <option value="IVA">IVA</option>
@@ -1113,7 +1116,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         <select
           value={valorAtual}
           onChange={e => handleFiltroColunaChange(col.id, e.target.value)}
-          className="w-full text-[10px] font-mono bg-white dark:bg-[#101b28] border border-border dark:border-[#22364c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
+          className="w-full text-[10px] font-mono bg-white dark:bg-[#1c212c] border border-border dark:border-[#313b4c] rounded px-1 py-0.5 text-foreground focus:outline-hidden cursor-pointer"
         >
           <option value="">Todas</option>
           <option value="PT">PT</option>
@@ -1133,7 +1136,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
           value={valorAtual}
           onChange={e => handleFiltroColunaChange(col.id, e.target.value)}
           placeholder={placeholder}
-          className={`w-full text-[10px] font-mono bg-white dark:bg-[#101b28] border border-border dark:border-[#22364c] rounded px-1.5 py-0.5 text-foreground placeholder:text-muted-foreground/40 focus:outline-hidden focus:border-sky-500 ${
+          className={`w-full text-[10px] font-mono bg-white dark:bg-[#1c212c] border border-border dark:border-[#313b4c] rounded px-1.5 py-0.5 text-foreground placeholder:text-muted-foreground/40 focus:outline-hidden focus:border-sky-500 ${
             col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'
           } ${valorAtual ? 'pr-4 border-sky-400 dark:border-sky-500 font-semibold' : ''}`}
         />
@@ -1162,7 +1165,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
           <span className="page-kicker text-primary font-mono text-[9.5px] uppercase tracking-[0.2em] font-semibold block mb-0.5">
             Auditoria Analítica & Detalhe Fiscal
           </span>
-          <h1 className="page-title text-lg sm:text-xl font-display font-light text-foreground tracking-[-0.015em] flex items-center">
+          <h1 className="page-title text-lg sm:text-xl font-display font-medium text-foreground tracking-[-0.015em] flex items-center">
             Dados e-Fatura
           </h1>
           <p className="page-description text-muted-foreground text-[11.5px] font-mono tracking-[0.03em] mt-0.5 hidden sm:block">
@@ -1176,7 +1179,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
             onClick={() => (assistenteAberto ? fecharAssistente() : abrirAssistente())}
             className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-bold transition shadow-xs cursor-pointer ${
               assistenteAberto
-                ? 'bg-[#eef2ff] dark:bg-[#162032] text-[#4338ca] dark:text-[#a5b4fc] border border-[#4f46e5] dark:border-[#6366f1]'
+                ? 'bg-[#eef2ff] dark:bg-[#1f2436] text-[#4338ca] dark:text-[#a5b4fc] border border-[#4f46e5] dark:border-[#6366f1]'
                 : 'bg-[#4f46e5] hover:bg-[#4338ca] text-white border border-[#4f46e5]'
             }`}
             title="Abrir ou fechar o Assistente Guiado Passo a Passo"
@@ -1203,7 +1206,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
 
       {/* Banner de Execução em Segundo Plano do Worker */}
       {tarefaWorkerNomes && (
-        <div className="bg-sky-50 dark:bg-[#0a1929] border border-sky-300 dark:border-sky-700 rounded-md p-2.5 flex items-center justify-between text-xs font-mono text-sky-800 dark:text-sky-300 animate-in fade-in shrink-0">
+        <div className="bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-700 rounded-md p-2.5 flex items-center justify-between text-xs font-mono text-sky-800 dark:text-sky-300 animate-in fade-in shrink-0">
           <div className="flex items-center space-x-2">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500 shrink-0" />
             <span>
@@ -1223,7 +1226,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         <div className="flex-1 flex flex-col gap-2.5 min-w-0 min-h-0">
 
           {/* 2. Card de Controlos e Filtros (4 Zonas Sincronizadas no Padrão Canónico evoGex.com) */}
-          <div className="relative evo-card-signature bg-white dark:bg-[#0c1520] rounded-md border border-[#d7e0ea] dark:border-[#222f3e] p-2.5 space-y-2 shadow-2xs text-foreground flex flex-col shrink-0 overflow-visible before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
+          <div className="relative evo-card-signature bg-white dark:bg-[#222733] rounded-md border border-[#d7e0ea] dark:border-[#313b4c] p-2.5 space-y-2 shadow-2xs text-foreground flex flex-col shrink-0 overflow-visible before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
 
             {/* Linha 1: Zona 1 (Destino) + Zona 2 (Empresas & Filtros) + Zona 4 (Consultar) */}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1234,14 +1237,14 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                 onClick={() => assistenteAberto && setPassoAssistente(1)}
                 className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded border text-[11px] font-mono transition ${
                   assistenteAberto && passoAssistente === 1
-                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                    : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                    : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
                 }`}
               >
                 {assistenteAberto && (
                   <span
                     className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
-                      passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                      passoAssistente === 1 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     ① Destino
@@ -1276,14 +1279,14 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                 onClick={() => assistenteAberto && setPassoAssistente(2)}
                 className={`flex flex-wrap items-center gap-2 px-2 py-1 rounded border transition ${
                   assistenteAberto && passoAssistente === 2
-                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                    : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                    : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
                 }`}
               >
                 {assistenteAberto && (
                   <span
                     className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                      passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                      passoAssistente === 2 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     ② Empresas
@@ -1291,7 +1294,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                 )}
 
                 {/* Alternador Compras vs Vendas */}
-                <div className="flex items-center space-x-1 bg-white dark:bg-[#0c1520] p-0.5 rounded border border-slate-200 dark:border-[#1e344f] shrink-0">
+                <div className="flex items-center space-x-1 bg-white dark:bg-[#222733] p-0.5 rounded border border-slate-200 dark:border-[#313b4c] shrink-0">
                   <button
                     type="button"
                     data-evo-guide-target="op-compras"
@@ -1299,7 +1302,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                     className={`py-1 px-2.5 text-xs font-mono rounded font-semibold transition-all cursor-pointer flex items-center space-x-1.5 ${
                       tipoOperacao === 'compras'
                         ? 'bg-[#0284c7] text-white shadow-2xs'
-                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1a2c40]'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                     }`}
                     title="Faturas de Fornecedores / Compras"
                   >
@@ -1313,7 +1316,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                     className={`py-1 px-2.5 text-xs font-mono rounded font-semibold transition-all cursor-pointer flex items-center space-x-1.5 ${
                       tipoOperacao === 'vendas'
                         ? 'bg-emerald-600 text-white shadow-2xs'
-                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1a2c40]'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#293140]'
                     }`}
                     title="Faturas Emitidas / Vendas"
                   >
@@ -1346,56 +1349,67 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                     align="left"
                     title="Pesquisar e selecionar empresa para filtrar faturas"
                   />
-                  <span className="text-[11px] font-mono text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1e344f] shrink-0 tabular-nums">
+                  <span className="text-[11px] font-mono text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] shrink-0 tabular-nums">
                     {selecionadasAssistente.size}/{entidades.length}
                   </span>
                 </div>
 
                 {/* Campo de Pesquisa de Faturas / Contraparte */}
-                <div className="relative w-full sm:w-52 md:w-64 shrink-0">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-muted-foreground dark:text-slate-400" />
-                  <input
-                    type="text"
-                    value={pesquisa}
-                    onChange={e => { setPesquisa(e.target.value); setPagina(1); }}
-                    placeholder="Pesquisar Fatura, NIF, Nome..."
-                    className="w-full pl-8 pr-6 py-1 bg-white dark:bg-[#0c1520] border border-slate-300 dark:border-[#222f3e] rounded text-xs font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary shadow-2xs"
-                  />
-                  {pesquisa && (
-                    <button
-                      type="button"
-                      onClick={() => { setPesquisa(''); setPagina(1); }}
-                      className="absolute right-2 top-2 text-slate-500 hover:text-foreground cursor-pointer"
-                      title="Limpar pesquisa"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
+                <TableSearchInput
+                  value={pesquisa}
+                  onChange={v => { setPesquisa(v); setPagina(1); }}
+                  placeholder="Pesquisar Fatura, NIF, Nome..."
+                  count={linhasProcessadas.length}
+                  total={dados.total_linhas}
+                  className="w-full sm:w-56 md:w-64 shrink-0"
+                  title="Pesquisa destacada por Fatura, NIF, Nome ou ATCUD"
+                />
 
-                {/* Seletor de Taxa de IVA */}
-                <div className="flex flex-wrap items-center gap-1 bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1c2e42] p-0.5 rounded w-full sm:w-auto shrink-0">
+                {/* Seletor de Taxa de IVA (Multi-seleção combinável) */}
+                <div className="flex flex-wrap items-center gap-1 bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] p-0.5 rounded w-full sm:w-auto shrink-0">
                   <span className="text-[10px] font-mono text-slate-600 dark:text-slate-400 px-1 font-semibold">IVA:</span>
+                  <button
+                    type="button"
+                    onClick={() => { setTaxasFiltro(new Set()); setPagina(1); }}
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono transition cursor-pointer font-medium ${
+                      taxasFiltro.size === 0
+                        ? 'bg-[#0284c7] text-white font-bold shadow-2xs'
+                        : 'bg-white dark:bg-[#293140] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#313b4c]'
+                    }`}
+                  >
+                    Todas
+                  </button>
                   {[
-                    { val: "", label: "Todas" },
                     { val: "23", label: "23%" },
                     { val: "13", label: "13%" },
                     { val: "6", label: "6%" },
                     { val: "0", label: "Isento" }
-                  ].map(t => (
-                    <button
-                      key={t.val}
-                      type="button"
-                      onClick={() => { setTaxaFiltro(t.val); setPagina(1); }}
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono transition cursor-pointer font-medium ${
-                        taxaFiltro === t.val
-                          ? 'bg-[#0284c7] text-white font-bold shadow-2xs'
-                          : 'bg-white dark:bg-[#1c2e40] hover:bg-slate-100 dark:hover:bg-[#233a52] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#2c4563]'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
+                  ].map(t => {
+                    const ativo = taxasFiltro.has(t.val);
+                    return (
+                      <button
+                        key={t.val}
+                        type="button"
+                        onClick={() => {
+                          setTaxasFiltro(prev => {
+                            const next = new Set(prev);
+                            if (next.has(t.val)) next.delete(t.val);
+                            else next.add(t.val);
+                            return next;
+                          });
+                          setPagina(1);
+                        }}
+                        title="Clique para combinar múltiplas taxas de IVA"
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono transition cursor-pointer font-medium ${
+                          ativo
+                            ? 'bg-[#0284c7] text-white font-bold shadow-2xs'
+                            : 'bg-white dark:bg-[#293140] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#313b4c]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1405,14 +1419,14 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                 onClick={() => assistenteAberto && setPassoAssistente(4)}
                 className={`flex items-center space-x-2 px-2 py-1 rounded border transition ${
                   assistenteAberto && passoAssistente === 4
-                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                    : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                    ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                    : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
                 }`}
               >
                 {assistenteAberto && (
                   <span
                     className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                      passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                      passoAssistente === 4 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     ④ Consultar
@@ -1429,7 +1443,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                   className={`px-2 py-1.5 rounded border text-[11px] font-mono font-semibold flex items-center space-x-1 cursor-pointer transition ${
                     mostrarFiltrosColunas || totalFiltrosAtivos > 0
                       ? 'bg-[#0284c7] text-white border-[#0284c7]'
-                      : 'bg-white dark:bg-[#0c1520] hover:bg-slate-100 dark:hover:bg-[#1a2d42] border-slate-300 dark:border-[#253a52] text-foreground'
+                      : 'bg-white dark:bg-[#222733] hover:bg-slate-100 dark:hover:bg-[#293140] border-slate-300 dark:border-[#313b4c] text-foreground'
                   }`}
                   title="Mostrar ou ocultar linha de filtros por coluna na tabela"
                 >
@@ -1462,15 +1476,15 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
               onClick={() => assistenteAberto && setPassoAssistente(3)}
               className={`flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 rounded border text-xs transition ${
                 assistenteAberto && passoAssistente === 3
-                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#161f33] border-[#4f46e5] shadow-md'
-                  : 'bg-slate-50 dark:bg-[#101c2b] border-slate-200 dark:border-[#1e344f]'
+                  ? 'ring-2 ring-[#4f46e5] bg-[#eef2ff] dark:bg-[#1f2436] border-[#4f46e5] shadow-md'
+                  : 'bg-slate-50 dark:bg-[#1b2029] border-slate-200 dark:border-[#313b4c]'
               }`}
             >
               <div className="flex flex-wrap items-center gap-1.5">
                 {assistenteAberto && (
                   <span
                     className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0 ${
-                      passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#1a2c40] text-slate-700 dark:text-slate-200'
+                      passoAssistente === 3 ? 'bg-[#4f46e5] text-white' : 'bg-slate-200 dark:bg-[#293140] text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     ③ Período
@@ -1480,13 +1494,13 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                 {/* Seletor de Ano com Chevrons */}
                 <div
                   data-evo-guide-target="ano-selector"
-                  className="flex items-center space-x-1 shrink-0 bg-white dark:bg-[#0c1520] px-2 py-0.5 rounded border border-[#0284c7] dark:border-sky-600"
+                  className="flex items-center space-x-1 shrink-0 bg-white dark:bg-[#222733] px-2 py-0.5 rounded border border-[#0284c7] dark:border-sky-600"
                 >
                   <Calendar className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400 shrink-0" />
                   <button
                     type="button"
                     onClick={() => alterarAno(ano - 1)}
-                    className="p-0.5 rounded hover:bg-sky-100 dark:hover:bg-[#14304d] text-foreground transition cursor-pointer"
+                    className="p-0.5 rounded hover:bg-sky-100 dark:hover:bg-[#153a52] text-foreground transition cursor-pointer"
                     title="Ano Anterior"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
@@ -1498,7 +1512,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                     type="button"
                     onClick={() => alterarAno(ano + 1)}
                     disabled={ano >= anoAtual}
-                    className="p-0.5 rounded hover:bg-sky-100 dark:hover:bg-[#14304d] text-foreground transition cursor-pointer disabled:opacity-20"
+                    className="p-0.5 rounded hover:bg-sky-100 dark:hover:bg-[#153a52] text-foreground transition cursor-pointer disabled:opacity-20"
                     title="Ano Seguinte"
                   >
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -1514,7 +1528,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                     className={`px-2 py-1 text-[10px] font-mono rounded transition cursor-pointer font-medium ${
                       mesAtivo === null && dataInicio === `${ano}-01-01` && dataFim === `${ano}-12-31`
                         ? 'bg-[#0284c7] text-white font-bold border border-[#0284c7] shadow-2xs'
-                        : 'bg-white dark:bg-[#1c2e40] hover:bg-slate-100 dark:hover:bg-[#233a52] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#2c4563]'
+                        : 'bg-white dark:bg-[#293140] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#313b4c]'
                     }`}
                   >
                     Ano Todo
@@ -1528,14 +1542,14 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                       className={`px-2 py-1 text-[10px] font-mono rounded transition cursor-pointer font-medium ${
                         mesAtivo === mesAtual
                           ? 'bg-[#0284c7] text-white font-bold border border-[#0284c7] shadow-2xs'
-                          : 'bg-white dark:bg-[#1c2e40] hover:bg-slate-100 dark:hover:bg-[#233a52] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#2c4563]'
+                          : 'bg-white dark:bg-[#293140] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#313b4c]'
                       }`}
                     >
                       Mês Atual
                     </button>
                   )}
 
-                  <div className="h-4 w-px bg-slate-300/80 dark:bg-[#253a52] mx-0.5" />
+                  <div className="h-4 w-px bg-slate-300/80 dark:bg-[#313b4c] mx-0.5" />
 
                   {/* Trimestres */}
                   {[1, 2, 3, 4].map(t => (
@@ -1543,13 +1557,13 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                       key={t}
                       type="button"
                       onClick={() => aplicarTrimestre(t)}
-                      className="px-1.5 py-1 text-[10px] font-mono rounded bg-white dark:bg-[#1c2e40] hover:bg-slate-100 dark:hover:bg-[#233a52] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#2c4563] transition cursor-pointer font-medium"
+                      className="px-1.5 py-1 text-[10px] font-mono rounded bg-white dark:bg-[#293140] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#313b4c] transition cursor-pointer font-medium"
                     >
                       T{t}
                     </button>
                   ))}
 
-                  <div className="h-4 w-px bg-slate-300/80 dark:bg-[#253a52] mx-0.5" />
+                  <div className="h-4 w-px bg-slate-300/80 dark:bg-[#313b4c] mx-0.5" />
 
                   {/* 12 Meses */}
                   {MESES.map(m => {
@@ -1563,10 +1577,10 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                         onClick={() => aplicarMesEspecifico(m.num)}
                         className={`px-1.5 py-1 text-[10px] font-mono rounded transition cursor-pointer ${
                           isFuturo
-                            ? 'opacity-20 cursor-not-allowed text-muted-foreground border border-dashed border-slate-300 dark:border-[#22364c]'
+                            ? 'opacity-20 cursor-not-allowed text-muted-foreground border border-dashed border-slate-300 dark:border-[#313b4c]'
                             : isSelected
                               ? 'bg-[#0284c7] text-white font-bold border border-[#0284c7] shadow-2xs'
-                              : 'bg-white dark:bg-[#1c2e40] hover:bg-slate-100 dark:hover:bg-[#233a52] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#2c4563] font-medium'
+                              : 'bg-white dark:bg-[#293140] hover:bg-slate-100 dark:hover:bg-[#293140] text-foreground dark:text-slate-200 border border-slate-200 dark:border-[#313b4c] font-medium'
                         }`}
                       >
                         {m.nome}
@@ -1577,7 +1591,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
               </div>
 
               {/* Intervalo Manual de Datas */}
-              <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs bg-white dark:bg-[#0c1520] px-2 py-1 rounded border border-slate-200 dark:border-[#1c2e42] w-full sm:w-auto shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs bg-white dark:bg-[#222733] px-2 py-1 rounded border border-slate-200 dark:border-[#313b4c] w-full sm:w-auto shrink-0">
                 <Calendar className="w-3.5 h-3.5 text-muted-foreground dark:text-slate-400 shrink-0" />
                 <input
                   type="date"
@@ -1600,95 +1614,95 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 shrink-0">
         
         {/* Card 1: Documentos Únicos */}
-        <div className="relative evo-card-signature bg-slate-100 dark:bg-[#122436] rounded-md border border-slate-300 dark:border-[#1e344f] p-2 space-y-1.5 shadow-2xs text-foreground flex flex-col justify-between overflow-hidden before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
-          <div className="px-1 pt-0.5 pb-1 flex items-center justify-between border-b border-slate-300 dark:border-[#283e58] text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 select-none">
+        <div className="relative evo-card-signature bg-slate-100 dark:bg-[#1f242f] rounded-md border border-slate-300 dark:border-[#313b4c] p-2 space-y-1.5 shadow-2xs text-foreground flex flex-col justify-between overflow-hidden before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
+          <div className="px-1 pt-0.5 pb-1 flex items-center justify-between border-b border-slate-300 dark:border-[#313b4c] text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 select-none">
             <div className="flex items-center space-x-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#0284c7] dark:bg-sky-400" />
               <span className="text-foreground dark:text-slate-200 font-semibold">Documentos Únicos</span>
             </div>
             <Receipt className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
           </div>
-          <div className="px-2.5 py-1.5 bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1c2e42] rounded flex items-center justify-between">
+          <div className="px-2.5 py-1.5 bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] rounded flex items-center justify-between">
             <span className="text-base font-mono font-bold text-foreground tabular-nums">
               {dados.total_documentos.toLocaleString('pt-PT')}
             </span>
-            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-400 border border-sky-300 dark:border-sky-800">
+            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-400 border border-sky-300 dark:border-sky-800">
               Faturas
             </span>
           </div>
         </div>
 
         {/* Card 2: Total de Linhas */}
-        <div className="relative evo-card-signature bg-slate-100 dark:bg-[#122436] rounded-md border border-slate-300 dark:border-[#1e344f] p-2 space-y-1.5 shadow-2xs text-foreground flex flex-col justify-between overflow-hidden before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
-          <div className="px-1 pt-0.5 pb-1 flex items-center justify-between border-b border-slate-300 dark:border-[#283e58] text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 select-none">
+        <div className="relative evo-card-signature bg-slate-100 dark:bg-[#1f242f] rounded-md border border-slate-300 dark:border-[#313b4c] p-2 space-y-1.5 shadow-2xs text-foreground flex flex-col justify-between overflow-hidden before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
+          <div className="px-1 pt-0.5 pb-1 flex items-center justify-between border-b border-slate-300 dark:border-[#313b4c] text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 select-none">
             <div className="flex items-center space-x-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />
               <span className="text-foreground dark:text-slate-200 font-semibold">Total de Linhas</span>
             </div>
             <Table2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
           </div>
-          <div className="px-2.5 py-1.5 bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1c2e42] rounded flex items-center justify-between">
+          <div className="px-2.5 py-1.5 bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] rounded flex items-center justify-between">
             <span className="text-base font-mono font-bold text-foreground tabular-nums">
               {dados.total_linhas.toLocaleString('pt-PT')}
             </span>
-            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-[#131730] text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800">
+            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-[#1f2436] text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800">
               Linhas
             </span>
           </div>
         </div>
 
         {/* Card 3: Base Incidência */}
-        <div className="relative evo-card-signature bg-slate-100 dark:bg-[#122436] rounded-md border border-slate-300 dark:border-[#1e344f] p-2 space-y-1.5 shadow-2xs text-foreground flex flex-col justify-between overflow-hidden before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
-          <div className="px-1 pt-0.5 pb-1 flex items-center justify-between border-b border-slate-300 dark:border-[#283e58] text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 select-none">
+        <div className="relative evo-card-signature bg-slate-100 dark:bg-[#1f242f] rounded-md border border-slate-300 dark:border-[#313b4c] p-2 space-y-1.5 shadow-2xs text-foreground flex flex-col justify-between overflow-hidden before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
+          <div className="px-1 pt-0.5 pb-1 flex items-center justify-between border-b border-slate-300 dark:border-[#313b4c] text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 select-none">
             <div className="flex items-center space-x-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
               <span className="text-foreground dark:text-slate-200 font-semibold">Base Incidência</span>
             </div>
             <Euro className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
           </div>
-          <div className="px-2.5 py-1.5 bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1c2e42] rounded flex items-center justify-between">
+          <div className="px-2.5 py-1.5 bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] rounded flex items-center justify-between">
             <span className="text-base font-mono font-bold text-foreground tabular-nums">
               € {dados.soma_base.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
-            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-[#091e1a] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-[#102e26] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
               Tributável
             </span>
           </div>
         </div>
 
         {/* Card 4: Total IVA */}
-        <div className="relative evo-card-signature bg-slate-100 dark:bg-[#122436] rounded-md border border-slate-300 dark:border-[#1e344f] p-2 space-y-1.5 shadow-2xs text-foreground flex flex-col justify-between overflow-hidden before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
-          <div className="px-1 pt-0.5 pb-1 flex items-center justify-between border-b border-slate-300 dark:border-[#283e58] text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 select-none">
+        <div className="relative evo-card-signature bg-slate-100 dark:bg-[#1f242f] rounded-md border border-slate-300 dark:border-[#313b4c] p-2 space-y-1.5 shadow-2xs text-foreground flex flex-col justify-between overflow-hidden before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
+          <div className="px-1 pt-0.5 pb-1 flex items-center justify-between border-b border-slate-300 dark:border-[#313b4c] text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 select-none">
             <div className="flex items-center space-x-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#0284c7] dark:bg-sky-400" />
               <span className="text-foreground dark:text-slate-200 font-semibold">Total IVA</span>
             </div>
             <Percent className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
           </div>
-          <div className="px-2.5 py-1.5 bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1c2e42] rounded flex items-center justify-between">
+          <div className="px-2.5 py-1.5 bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] rounded flex items-center justify-between">
             <span className="text-base font-mono font-bold text-[#0284c7] dark:text-sky-400 tabular-nums">
               € {dados.soma_iva.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
-            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-400 border border-sky-300 dark:border-sky-800">
+            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-400 border border-sky-300 dark:border-sky-800">
               Imposto
             </span>
           </div>
         </div>
 
         {/* Card 5: Total Global */}
-        <div className="relative evo-card-signature bg-slate-100 dark:bg-[#122436] rounded-md border border-slate-300 dark:border-[#1e344f] p-2 space-y-1.5 shadow-2xs text-foreground flex flex-col justify-between col-span-2 sm:col-span-1 overflow-hidden before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
-          <div className="px-1 pt-0.5 pb-1 flex items-center justify-between border-b border-slate-300 dark:border-[#283e58] text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 select-none">
+        <div className="relative evo-card-signature bg-slate-100 dark:bg-[#1f242f] rounded-md border border-slate-300 dark:border-[#313b4c] p-2 space-y-1.5 shadow-2xs text-foreground flex flex-col justify-between col-span-2 sm:col-span-1 overflow-hidden before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
+          <div className="px-1 pt-0.5 pb-1 flex items-center justify-between border-b border-slate-300 dark:border-[#313b4c] text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 select-none">
             <div className="flex items-center space-x-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
               <span className="text-foreground dark:text-slate-200 font-semibold">Total Global</span>
             </div>
             <Euro className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="px-2.5 py-1.5 bg-white dark:bg-[#0c1520] border border-slate-200 dark:border-[#1c2e42] rounded flex items-center justify-between">
+          <div className="px-2.5 py-1.5 bg-white dark:bg-[#222733] border border-slate-200 dark:border-[#313b4c] rounded flex items-center justify-between">
             <span className="text-base font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
               € {dados.soma_total.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
-            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-[#091e1a] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-[#102e26] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
               Líquido + IVA
             </span>
           </div>
@@ -1702,18 +1716,18 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         {/* Cabeçalho do Card da Tabela com Assinatura Canónica EVO */}
         <div className="relative evo-card-signature flex flex-wrap justify-between items-center border-b border-border/80 px-4 py-2 bg-card text-card-foreground gap-3 shrink-0 select-none before:content-[''] before:absolute before:left-0 before:top-2 before:h-5 before:w-0.5 before:bg-[#0284c7] dark:before:bg-sky-400 before:z-20">
           <div className="flex items-center space-x-2.5">
-            <div className="p-1.5 rounded-md bg-muted dark:bg-[#132233] border border-border/80 dark:border-[#253a52] text-foreground shrink-0">
+            <div className="p-1.5 rounded-md bg-muted dark:bg-[#293140] border border-border/80 dark:border-[#313b4c] text-foreground shrink-0">
               <FileSpreadsheet className="w-4 h-4 text-[#0284c7] dark:text-sky-400" />
             </div>
             <div className="flex items-center space-x-2">
               <span className="font-semibold text-xs text-foreground truncate">
                 Registos de Linhas de Fatura
               </span>
-              <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-sky-50 dark:bg-[#0a1929] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800 shrink-0">
+              <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-sky-50 dark:bg-[#102d40] text-[#0284c7] dark:text-sky-300 border border-sky-300 dark:border-sky-800 shrink-0">
                 {tipoOperacao === 'compras' ? 'Compras e-Fatura' : 'Vendas e-Fatura'}
               </span>
               {nifSelecionado && (
-                <div className="flex items-center space-x-1.5 px-2.5 py-0.5 rounded-md bg-sky-50 dark:bg-[#0a1929] border border-[#0284c7] dark:border-sky-600 shrink-0 max-w-[460px]">
+                <div className="flex items-center space-x-1.5 px-2.5 py-0.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] dark:border-sky-600 shrink-0 max-w-[460px]">
                   <span className="text-[10px] font-mono font-bold text-[#0284c7] dark:text-sky-400">
                     {modoPrivacidade ? '■■■■■■■■■' : nifSelecionado}
                   </span>
@@ -1744,7 +1758,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                 className={`flex items-center space-x-1.5 px-2.5 py-1 rounded border text-xs font-mono transition cursor-pointer shadow-2xs ${
                   mostrarFiltrosColunas || totalFiltrosAtivos > 0
                     ? 'bg-[#0284c7] text-white border-[#0284c7] dark:bg-sky-600 dark:border-sky-600'
-                    : 'bg-white dark:bg-[#152332] border-border/80 text-foreground hover:bg-muted'
+                    : 'bg-white dark:bg-[#293140] border-border/80 text-foreground hover:bg-muted'
                 }`}
                 title="Mostrar ou ocultar linha de filtros por coluna"
               >
@@ -1778,7 +1792,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                 className={`flex items-center space-x-1.5 px-2.5 py-1 rounded border text-xs font-mono transition cursor-pointer shadow-2xs ${
                   menuColunasAberto
                     ? 'bg-[#0284c7] text-white border-[#0284c7]'
-                    : 'bg-white dark:bg-[#152332] border-border/80 text-foreground hover:bg-muted'
+                    : 'bg-white dark:bg-[#293140] border-border/80 text-foreground hover:bg-muted'
                 }`}
                 title="Configurar colunas visíveis da tabela (guardado automaticamente)"
               >
@@ -1788,9 +1802,9 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
               </button>
 
               {menuColunasAberto && (
-                <div className="absolute right-0 mt-1.5 w-80 max-h-[460px] flex flex-col rounded-lg bg-card dark:bg-[#0c1520] border border-border dark:border-[#222f3e] shadow-2xl z-50 text-foreground overflow-hidden">
+                <div className="absolute right-0 mt-1.5 w-80 max-h-[460px] flex flex-col rounded-lg bg-card dark:bg-[#222733] border border-border dark:border-[#313b4c] shadow-2xl z-50 text-foreground overflow-hidden">
                   {/* Topo do Menu com Ações Rápidas */}
-                  <div className="p-2.5 border-b border-border/70 dark:border-[#1e2f42] bg-slate-100/90 dark:bg-[#101c2b] flex items-center justify-between">
+                  <div className="p-2.5 border-b border-border/70 dark:border-[#313b4c] bg-slate-100/90 dark:bg-[#1b2029] flex items-center justify-between">
                     <div className="flex items-center space-x-1.5">
                       <SlidersHorizontal className="w-3.5 h-3.5 text-[#0284c7] dark:text-sky-400" />
                       <span className="font-semibold text-xs text-foreground">Campos e-Fatura</span>
@@ -1817,7 +1831,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                   </div>
 
                   {/* Campo de Filtro Rápido de Colunas */}
-                  <div className="p-2 border-b border-border/50 dark:border-[#1e2f42] bg-slate-50/50 dark:bg-[#09111a]">
+                  <div className="p-2 border-b border-border/50 dark:border-[#313b4c] bg-slate-50/50 dark:bg-[#15181f]">
                     <div className="relative">
                       <Search className="w-3 h-3 absolute left-2.5 top-2 text-muted-foreground" />
                       <input
@@ -1825,7 +1839,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                         value={filtroColuna}
                         onChange={e => setFiltroColuna(e.target.value)}
                         placeholder="Pesquisar campo..."
-                        className="w-full pl-7 pr-2 py-1 text-[11px] font-mono rounded bg-white dark:bg-[#0c1520] border border-border/80 dark:border-[#222f3e] focus:outline-none focus:border-[#0284c7] text-foreground placeholder:text-muted-foreground"
+                        className="w-full pl-7 pr-2 py-1 text-[11px] font-mono rounded bg-white dark:bg-[#222733] border border-border/80 dark:border-[#313b4c] focus:outline-none focus:border-[#0284c7] text-foreground placeholder:text-muted-foreground"
                       />
                     </div>
                   </div>
@@ -1850,7 +1864,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                               return (
                                 <label
                                   key={col.id}
-                                  className="flex items-center space-x-2 px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-[#142335] cursor-pointer select-none text-[11px] transition-colors"
+                                  className="flex items-center space-x-2 px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-[#293140] cursor-pointer select-none text-[11px] transition-colors"
                                 >
                                   <input
                                     type="checkbox"
@@ -1874,7 +1888,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                   </div>
 
                   {/* Rodapé Informativo */}
-                  <div className="p-2 border-t border-border/60 dark:border-[#1e2f42] bg-slate-100/60 dark:bg-[#0a131e] text-[10px] text-muted-foreground flex items-center justify-between font-mono">
+                  <div className="p-2 border-t border-border/60 dark:border-[#313b4c] bg-slate-100/60 dark:bg-[#15181f] text-[10px] text-muted-foreground flex items-center justify-between font-mono">
                     <span>{colunasAtivas.length} colunas visíveis</span>
                     <span className="text-[9.5px] text-[#0284c7] dark:text-sky-400 font-medium">Gravado na memória</span>
                   </div>
@@ -1886,7 +1900,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
             <button
               onClick={copiarParaClipboard}
               disabled={dados.linhas.length === 0}
-              className="flex items-center space-x-1.5 px-2.5 py-1 rounded border border-border/80 bg-white dark:bg-[#152332] text-xs font-mono text-foreground hover:bg-muted transition cursor-pointer shadow-2xs"
+              className="flex items-center space-x-1.5 px-2.5 py-1 rounded border border-border/80 bg-white dark:bg-[#293140] text-xs font-mono text-foreground hover:bg-muted transition cursor-pointer shadow-2xs"
               title="Copiar dados formatados para colar diretamente no Excel"
             >
               {copiado ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5 text-muted-foreground" />}
@@ -1898,7 +1912,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
               <select
                 value={limite}
                 onChange={e => { setLimite(Number(e.target.value)); setPagina(1); }}
-                className="bg-white dark:bg-[#152332] border border-border/80 rounded px-2 py-1 text-xs font-mono text-foreground focus:outline-hidden cursor-pointer"
+                className="bg-white dark:bg-[#293140] border border-border/80 rounded px-2 py-1 text-xs font-mono text-foreground focus:outline-hidden cursor-pointer"
               >
                 <option value="100">100 / pág.</option>
                 <option value="200">200 / pág.</option>
@@ -1911,7 +1925,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         {/* Área de Scroll da Folha de Cálculo / Tabela */}
         <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto bg-card">
           <table className="w-full text-[11px] text-left whitespace-nowrap bg-card border-collapse">
-            <thead className="bg-slate-200 dark:bg-[#0c1724] text-slate-800 dark:text-slate-100 font-semibold sticky top-0 z-20 shadow-xs border-b border-sky-300 dark:border-sky-800 select-none">
+            <thead className="bg-slate-200 dark:bg-[#1c212c] text-slate-800 dark:text-slate-100 font-semibold sticky top-0 z-20 shadow-xs border-b border-sky-300 dark:border-sky-800 select-none">
               <tr className="font-mono text-[10px] text-slate-700 dark:text-slate-300 uppercase tracking-[0.12em]">
                 {colunasVisiveisConfig.map((col, index) => {
                   const isLast = index === colunasVisiveisConfig.length - 1;
@@ -1948,7 +1962,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
 
               {/* Linha de Filtros Granulares por Coluna */}
               {mostrarFiltrosColunas && (
-                <tr className="bg-slate-100/95 dark:bg-[#0a1420] border-t border-sky-300/30 dark:border-sky-500/20">
+                <tr className="bg-slate-100/95 dark:bg-[#15181f] border-t border-sky-300/30 dark:border-sky-500/20">
                   {colunasVisiveisConfig.map((col, index) => {
                     const isLast = index === colunasVisiveisConfig.length - 1;
                     return (
@@ -1999,8 +2013,8 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                       key={linha.id || idx}
                       className={`transition-colors hover:bg-sky-200/70 dark:hover:bg-sky-400/25 ${
                         isFaturaPar
-                          ? 'bg-white dark:bg-[#07121c]'
-                          : 'bg-[#e4effa] dark:bg-[#162f49]'
+                          ? 'bg-white dark:bg-[#15181f]'
+                          : 'bg-[#e4effa] dark:bg-[#153a52]'
                       } ${
                         ehNovaFatura && idx > 0
                           ? 'border-t-2 border-sky-300 dark:border-sky-500/50'
@@ -2031,7 +2045,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
         </div>
 
         {/* Rodapé de Paginação */}
-        <div className="p-2.5 border-t border-border/80 bg-slate-100/60 dark:bg-[#0c1724] flex items-center justify-between shrink-0 font-mono text-xs select-none">
+        <div className="p-2.5 border-t border-border/80 bg-slate-100/60 dark:bg-[#1c212c] flex items-center justify-between shrink-0 font-mono text-xs select-none">
           <span className="text-muted-foreground">
             Página <strong className="text-foreground">{pagina}</strong> de{" "}
             <strong className="text-foreground">{totalPaginas}</strong>
@@ -2041,7 +2055,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
             <button
               onClick={() => setPagina(p => Math.max(1, p - 1))}
               disabled={pagina <= 1 || carregando}
-              className="px-2.5 py-1 rounded border border-border/80 bg-white dark:bg-[#152332] text-muted-foreground hover:text-foreground disabled:opacity-20 transition cursor-pointer"
+              className="px-2.5 py-1 rounded border border-border/80 bg-white dark:bg-[#293140] text-muted-foreground hover:text-foreground disabled:opacity-20 transition cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5 inline mr-0.5" /> Anterior
             </button>
@@ -2051,7 +2065,7 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
             <button
               onClick={() => setPagina(p => Math.min(totalPaginas, p + 1))}
               disabled={pagina >= totalPaginas || carregando}
-              className="px-2.5 py-1 rounded border border-border/80 bg-white dark:bg-[#152332] text-muted-foreground hover:text-foreground disabled:opacity-20 transition cursor-pointer"
+              className="px-2.5 py-1 rounded border border-border/80 bg-white dark:bg-[#293140] text-muted-foreground hover:text-foreground disabled:opacity-20 transition cursor-pointer"
             >
               Próxima <ChevronRight className="w-3.5 h-3.5 inline ml-0.5" />
             </button>
@@ -2121,13 +2135,22 @@ export function FaturasView({ onApiStatusChange, modoPrivacidade = false, filtro
                       key={t.val}
                       type="button"
                       onClick={() => {
-                        setTaxaFiltro(t.val);
+                        if (!t.val) {
+                          setTaxasFiltro(new Set());
+                        } else {
+                          setTaxasFiltro(prev => {
+                            const next = new Set(prev);
+                            if (next.has(t.val)) next.delete(t.val);
+                            else next.add(t.val);
+                            return next;
+                          });
+                        }
                         setPagina(1);
                       }}
                       className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border transition cursor-pointer ${
-                        taxaFiltro === t.val
+                        (t.val === '' ? taxasFiltro.size === 0 : taxasFiltro.has(t.val))
                           ? 'bg-[#0284c7] text-white border-[#0284c7]'
-                          : 'bg-white dark:bg-[#111827] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#334155]'
+                          : 'bg-white dark:bg-[#1b2029] text-slate-800 dark:text-slate-200 border-[#cbd5e1] dark:border-[#313b4c]'
                       }`}
                     >
                       {t.label}

@@ -49,6 +49,9 @@ const WS_LOCAL_PREFIX = 'gexcel_evo_ws_id_v1::';
 const MAX_SHARED_CENTROS = 6;
 const SSO_COOKIE_MAX_AGE = 30 * 24 * 3600;
 const CENTRO_COOKIE_MAX_AGE = 90 * 24 * 3600;
+const UI_PREF_COOKIE_MAX_AGE = 365 * 24 * 3600;
+const THEME_COOKIE_NAME = 'evogex_theme';
+const ZOOM_COOKIE_NAME = 'evogex_zoom';
 
 export function getEvoChannelKey(): EvoChannelKey {
   if (typeof window === 'undefined') return 'dev';
@@ -523,4 +526,76 @@ export function readSharedDbRevision(): string {
     // ignore
   }
   return '';
+}
+
+export function readSharedThemePreference(): 'light' | 'dark' | null {
+  try {
+    const cookieVal = (readCookieRaw(THEME_COOKIE_NAME) || '').trim().toLowerCase();
+    if (cookieVal === 'light' || cookieVal === 'dark') {
+      return cookieVal;
+    }
+    if (typeof localStorage !== 'undefined') {
+      const localVal = (localStorage.getItem('theme') || '').trim().toLowerCase();
+      if (localVal === 'light' || localVal === 'dark') {
+        return localVal;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function writeSharedThemePreference(theme: 'light' | 'dark'): void {
+  const clean = theme === 'light' ? 'light' : 'dark';
+  writeCookieRaw(THEME_COOKIE_NAME, clean, UI_PREF_COOKIE_MAX_AGE);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('theme', clean);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function clampEvoZoom(raw: number): number {
+  if (!Number.isFinite(raw)) return 1.0;
+  return Number(Math.min(1.3, Math.max(0.8, raw)).toFixed(2));
+}
+
+export function readSharedZoomPreference(): number | null {
+  try {
+    const cookieVal = readCookieRaw(ZOOM_COOKIE_NAME);
+    if (cookieVal) {
+      const parsed = parseFloat(cookieVal);
+      if (Number.isFinite(parsed)) {
+        return clampEvoZoom(parsed);
+      }
+    }
+    if (typeof localStorage !== 'undefined') {
+      const localVal = localStorage.getItem('gexcel_zoom_level');
+      if (localVal) {
+        const parsed = parseFloat(localVal);
+        if (Number.isFinite(parsed)) {
+          return clampEvoZoom(parsed);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function writeSharedZoomPreference(zoom: number): void {
+  const clamped = clampEvoZoom(zoom);
+  const str = clamped.toFixed(2);
+  writeCookieRaw(ZOOM_COOKIE_NAME, str, UI_PREF_COOKIE_MAX_AGE);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('gexcel_zoom_level', str);
+    }
+  } catch {
+    // ignore
+  }
 }
