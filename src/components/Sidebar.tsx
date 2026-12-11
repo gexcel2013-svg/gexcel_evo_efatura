@@ -52,7 +52,6 @@ interface SidebarProps {
   onToggleModoPrivacidade?: () => void;
   centrosDisponiveis?: CentroDadosItem[];
   centroAtivoId?: string;
-  onSelecionarCentro?: (centroId: string) => void;
   startHubUnreadCount?: number;
 }
 
@@ -73,7 +72,6 @@ export function Sidebar({
   onToggleModoPrivacidade,
   centrosDisponiveis = [],
   centroAtivoId,
-  onSelecionarCentro,
   startHubUnreadCount = 0,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(() => {
@@ -286,31 +284,23 @@ export function Sidebar({
                 </button>
               </div>
 
-              {centrosDisponiveis.length === 1 && (
-                <div
-                  className="mt-2.5 px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 text-[11px] font-mono font-semibold text-foreground truncate"
-                  title={centrosDisponiveis[0].pasta_evogex || centrosDisponiveis[0].nome}
-                >
-                  {centrosDisponiveis[0].id !== 'escritorio-principal' ? `${centrosDisponiveis[0].id} · ` : ''}
-                  {centrosDisponiveis[0].nome}
-                </div>
-              )}
-
-              {centrosDisponiveis.length > 1 && onSelecionarCentro && (
-                <div className="mt-2.5">
-                  <select
-                    value={centroAtivoId || centrosDisponiveis[0]?.id || ''}
-                    onChange={e => onSelecionarCentro(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] text-xs font-mono font-semibold text-foreground cursor-pointer focus:outline-none"
+              {centrosDisponiveis.length > 0 && (() => {
+                const ativoCentro = centrosDisponiveis.find(c => c.id === centroAtivoId) || centrosDisponiveis[0];
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectTab('config');
+                      setMobileDrawerOpen(false);
+                    }}
+                    className="mt-2.5 w-full text-left px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 hover:border-[#0284c7] text-[11px] font-mono font-semibold text-foreground truncate cursor-pointer transition-colors"
+                    title="Escritório ativo — para mudar de escritório, aceda a Configurações / Centros de Dados"
                   >
-                    {centrosDisponiveis.map(c => (
-                      <option key={c.id} value={c.id}>
-                        {c.id !== 'escritorio-principal' ? `${c.id} · ` : ''}{c.nome}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+                    {ativoCentro.id !== 'escritorio-principal' ? `${ativoCentro.id} · ` : ''}
+                    {ativoCentro.nome}
+                  </button>
+                );
+              })()}
 
               <div className="mt-3 p-2.5 rounded-md bg-slate-100 dark:bg-[#293140] border border-slate-300 dark:border-[#313b4c] text-xs shadow-2xs">
                 <div className="flex items-center justify-between font-mono text-[10.5px]">
@@ -475,33 +465,21 @@ export function Sidebar({
           </button>
         </div>
 
-        {/* Escritório Ativo (Selo quando único ou Seletor quando existem 2+ escritórios) */}
-        {!collapsed && centrosDisponiveis.length === 1 && (
-          <div
-            className="mt-2.5 px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 text-[11px] font-mono font-semibold text-foreground truncate"
-            title={centrosDisponiveis[0].pasta_evogex || centrosDisponiveis[0].nome}
-          >
-            {centrosDisponiveis[0].id !== 'escritorio-principal' ? `${centrosDisponiveis[0].id} · ` : ''}
-            {centrosDisponiveis[0].nome}
-          </div>
-        )}
-
-        {!collapsed && centrosDisponiveis.length > 1 && onSelecionarCentro && (
-          <div className="mt-2.5">
-            <select
-              value={centroAtivoId || centrosDisponiveis[0]?.id || ''}
-              onChange={e => onSelecionarCentro(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-[#0284c7] text-xs font-mono font-semibold text-foreground cursor-pointer focus:outline-none"
-              title="Alternar entre os Escritórios licenciados"
+        {/* Escritório Ativo (Informativo — troca exclusiva em Configurações / Centros de Dados) */}
+        {!collapsed && centrosDisponiveis.length > 0 && (() => {
+          const ativoCentro = centrosDisponiveis.find(c => c.id === centroAtivoId) || centrosDisponiveis[0];
+          return (
+            <button
+              type="button"
+              onClick={() => onSelectTab('config')}
+              className="mt-2.5 w-full text-left px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-[#102d40] border border-sky-300 dark:border-sky-800 hover:border-[#0284c7] text-[11px] font-mono font-semibold text-foreground truncate cursor-pointer transition-colors"
+              title="Escritório ativo — para mudar de escritório, aceda a Configurações / Centros de Dados"
             >
-              {centrosDisponiveis.map(c => (
-                <option key={c.id} value={c.id}>
-                  {c.id !== 'escritorio-principal' ? `${c.id} · ` : ''}{c.nome}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+              {ativoCentro.id !== 'escritorio-principal' ? `${ativoCentro.id} · ` : ''}
+              {ativoCentro.nome}
+            </button>
+          );
+        })()}
 
         {/* Resumo da Seleção de Empresas (100% Opaco) */}
         {!collapsed && (

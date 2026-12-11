@@ -32,11 +32,15 @@ import {
 import {
   clearSharedSandboxMeta,
   getEvoSubdomainUrl,
+  getOrCreateSharedWorkspaceId,
   readSharedCentroMeta,
   readSharedDbRevision,
   readSharedSandboxMeta,
+  readSharedSsoCookie,
   readSharedThemePreference,
   readSharedZoomPreference,
+  writeSharedCentroMeta,
+  writeSharedSsoCookie,
   writeSharedThemePreference,
   writeSharedZoomPreference,
   type SharedSandboxMeta,
@@ -154,6 +158,39 @@ function AppContent() {
       pastaGexcelAntiga: alvo?.pasta_gexcel_antiga,
       officeSeq: alvo?.office_seq,
     });
+    const curSso = readSharedSsoCookie();
+    if (curSso) {
+      writeSharedSsoCookie({
+        ...curSso,
+        preferred_office_id: centroId,
+      });
+    }
+    writeSharedCentroMeta({
+      id: centroId,
+      nome: alvo?.nome || centroId,
+      pastaEvogex: alvo?.pasta_evogex || '',
+      evogexConfirmado: Boolean(alvo?.pasta_evogex),
+      entidadesCount: 0,
+      makeActive: true,
+    });
+    if (alvo?.pasta_evogex && (/^[A-Za-z]:\\/.test(alvo.pasta_evogex) || /^\\\\/.test(alvo.pasta_evogex))) {
+      try {
+        const hdrs: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Evo-Local-Only': '1',
+          'X-Evo-Workspace-Id': getOrCreateSharedWorkspaceId(centroId),
+        };
+        if (token) hdrs['Authorization'] = `Bearer ${token}`;
+        await fetch('http://127.0.0.1:8095/api/safedrive/settings', {
+          method: 'POST',
+          headers: hdrs,
+          body: JSON.stringify({ pasta_evogex: alvo.pasta_evogex }),
+          signal: AbortSignal.timeout(4000),
+        });
+      } catch {
+        // Conector Local opcional neste momento
+      }
+    }
     setLocalFsRev(prev => prev + 1);
     setCentroKey(prev => prev + 1);
     setGateState('checking');
@@ -732,7 +769,6 @@ function AppContent() {
           onToggleModoPrivacidade={toggleModoPrivacidade}
           centrosDisponiveis={centrosDisponiveis}
           centroAtivoId={centroAtivo?.id}
-          onSelecionarCentro={handleSelecionarCentro}
           startHubUnreadCount={startHubUnreadCount}
         />
       </div>
@@ -842,7 +878,11 @@ function AppContent() {
               modoPrivacidade={modoPrivacidade}
             />
           ) : activeTab === 'config' ? (
-            <ConfigView />
+            <ConfigView
+              centrosDisponiveis={centrosDisponiveis}
+              centroAtivoId={centroAtivo?.id}
+              onSelecionarCentro={handleSelecionarCentro}
+            />
           ) : activeTab === 'dev' ? (
             <DevView 
               onApiStatusChange={setApiOnline}

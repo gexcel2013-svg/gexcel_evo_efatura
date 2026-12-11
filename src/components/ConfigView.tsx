@@ -70,7 +70,17 @@ function isWindowsPath(p?: string): boolean {
   return /^[A-Za-z]:\\/.test(p) || /^\\\\/.test(p);
 }
 
-export function ConfigView() {
+interface ConfigViewProps {
+  centrosDisponiveis?: CentroDadosItem[];
+  centroAtivoId?: string;
+  onSelecionarCentro?: (centroId: string) => Promise<void> | void;
+}
+
+export function ConfigView({
+  centrosDisponiveis = [],
+  centroAtivoId,
+  onSelecionarCentro,
+}: ConfigViewProps) {
   const { 
     currentUser, 
     token,
@@ -1503,6 +1513,49 @@ export function ConfigView() {
         </div>
       )}
 
+      {(() => {
+        const officesToSwitch = centrosDisponiveis.length > 0 ? centrosDisponiveis : centrosDadosLista;
+        if (officesToSwitch.length <= 1 || !onSelecionarCentro) return null;
+        const currentSwitchId = centroAtivoId || activeCentroSelecionado?.id || officesToSwitch[0]?.id || '';
+        return (
+          <div className="rounded-xl border border-[#c2cfde] dark:border-[#313b4c] bg-white dark:bg-[#222733] p-4 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-semibold text-foreground before:content-[''] before:block before:h-5 before:w-0.5 before:rounded-full before:bg-[#0284c7]">
+                  <Building2 className="w-4 h-4 text-[#0284c7] dark:text-sky-400" />
+                  <span>Escritório Ativo · Mudar de Escritório</span>
+                </div>
+                <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
+                  Mude aqui o escritório de trabalho. A alteração sincroniza automaticamente o Importador e-Fatura, o Gestor de Entidades, os Portais e Robôs e o Conector Local.
+                </p>
+              </div>
+              <select
+                aria-label="Selecionar escritório ativo"
+                title="Alternar o escritório ativo em todo o ecossistema evoGex"
+                value={currentSwitchId}
+                onChange={e => {
+                  const nextId = e.target.value;
+                  if (nextId && nextId !== currentSwitchId) {
+                    void onSelecionarCentro(nextId);
+                  }
+                }}
+                className="h-9 min-w-[230px] px-3 rounded-lg border border-slate-300 dark:border-[#455269] bg-white dark:bg-[#1b1f28] text-xs font-semibold text-slate-900 dark:text-white outline-none focus:border-[#0284c7] cursor-pointer"
+              >
+                {officesToSwitch.map(c => (
+                  <option
+                    key={c.id}
+                    value={c.id}
+                    className="bg-white dark:bg-[#222733] text-slate-900 dark:text-white"
+                  >
+                    {c.id !== 'escritorio-principal' ? `${c.id} · ` : ''}{c.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Barra de Navegação Passo a Passo (1 passo de cada vez, ultra-limpo) */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5 shrink-0 font-mono text-xs">
         <button
@@ -1687,25 +1740,36 @@ export function ConfigView() {
                 type="text"
                 value={caminhoPropostoEvogex}
                 onChange={e => setCaminhoPropostoEvogex(e.target.value)}
+                disabled={!canManage}
                 placeholder="C:\Dados_evoGex"
-                className="flex-1 min-w-[240px] h-9 px-3 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-foreground text-xs outline-hidden focus:ring-1 focus:ring-[#0284c7]"
+                className="flex-1 min-w-[240px] h-9 px-3 rounded bg-white dark:bg-[#222733] border border-slate-300 dark:border-[#313b4c] text-foreground text-xs outline-hidden focus:ring-1 focus:ring-[#0284c7] disabled:opacity-65 disabled:cursor-not-allowed"
               />
-              <button
-                type="button"
-                onClick={() => handleEscolherPastaEvogexDireto()}
-                className="h-9 px-4 rounded bg-[#0284c7] hover:bg-[#0284c7]/90 text-white text-xs font-semibold flex items-center space-x-2 shrink-0 cursor-pointer transition shadow-2xs"
-              >
-                <FolderOpen className="w-4 h-4" />
-                <span>Escolher / Ligar Pasta no Computador</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleGuardarFixarConfiguracao}
-                className="h-9 px-3.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold flex items-center space-x-1.5 shrink-0 cursor-pointer transition shadow-2xs"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Guardar Configuração</span>
-              </button>
+              {canManage ? (
+                <>
+                  <button
+                    type="button"
+                    title="Escolher ou alterar a pasta Dados_evoGex no computador"
+                    onClick={() => handleEscolherPastaEvogexDireto()}
+                    className="h-9 px-4 rounded bg-[#0284c7] hover:bg-[#0284c7]/90 text-white text-xs font-semibold flex items-center space-x-2 shrink-0 cursor-pointer transition shadow-2xs"
+                  >
+                    <FolderOpen className="w-4 h-4" />
+                    <span>Escolher / Ligar Pasta no Computador</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Guardar configuração atual do escritório"
+                    onClick={handleGuardarFixarConfiguracao}
+                    className="h-9 px-3.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold flex items-center space-x-1.5 shrink-0 cursor-pointer transition shadow-2xs"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Guardar Configuração</span>
+                  </button>
+                </>
+              ) : (
+                <span className="text-[10.5px] text-slate-600 dark:text-slate-400">
+                  Apenas o Administrador pode alterar a pasta do escritório.
+                </span>
+              )}
               <button
                 type="button"
                 onClick={handleSincronizarSqlitesAgora}
